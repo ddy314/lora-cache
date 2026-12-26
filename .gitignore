@@ -7,3 +7,9 @@
 paper/.build/
 artifacts/*.tar.*
 artifacts/*.zip
+
+/results/
+*.egg-info/
+/build/
+/dist/
+.mypy_cache/

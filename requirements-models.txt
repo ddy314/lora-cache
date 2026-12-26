@@ -1,0 +1,9 @@
+# Install the PyTorch wheel appropriate for the device, then this file.
+-r requirements.txt
+torch>=2.14.0,<2.15
+transformers==4.57.6
+peft==0.18.1
+tokenizers==0.22.2
+accelerate==1.14.0
+safetensors==0.8.0
+huggingface-hub==0.36.2

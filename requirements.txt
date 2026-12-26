@@ -1,0 +1,5 @@
+# CPU-only reconstruction of the reported figures, tables and numerical checks
+numpy==2.5.3
+pyarrow==23.0.1
+matplotlib==3.11.1
+pytest==9.1.1

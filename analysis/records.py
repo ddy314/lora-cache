@@ -1,0 +1,152 @@
+"""Read the paper data without PyTorch, a network connection, or model weights."""
+
+import gzip
+import json
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pyarrow.parquet as pq
+
+ROOT = Path(__file__).resolve().parents[1]
+EVIDENCE = ROOT / "evidence"
+MODELS = ("q05", "sm17", "q4", "q7")
+SIZES = ("0.5B", "1.7B", "4B", "7B")
+BACKBONES = ("Qwen2.5", "SmolLM2", "Qwen3", "Qwen2.5")
+TASKS = ("tool", "sql", "qa")
+TASK_NAMES = ("BFCL", "Spider", "HotpotQA")
+METHODS = ("native", "raw", "tail32", "pre", "neutral", "rebase", "matched", "r8", "frame", "self")
+LABELS = (
+    "Replay",
+    "Raw",
+    "Last 32",
+    "Reproject",
+    "Base",
+    "Base + proj.",
+    "Token fit",
+    "Packed",
+    "Frames",
+    "Self",
+)
+LIMITS = {"tool": 112, "sql": 96, "qa": 32}
+N = 512
+AUX = ("q05", "q7")
+BASIC = ("native", "raw", "frame")
+LENGTHS = (256, 1024, 4096, 8192, 16384)
+METRICS = (
+    "kl",
+    "tv",
+    "flip",
+    "same",
+    "score",
+    "steps",
+    "eos",
+    "valid",
+    "name",
+    "em",
+    "n",
+    "first_kl",
+    "kl_sum",
+    "first_flip",
+    "any_flip",
+    "first_tv",
+    "tv_sum",
+)
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def roles(model):
+    if model == "q7":
+        return ["tool", "sql", "rag", "call", "sql2"]
+    return [f"{model}-{task}" for task in TASKS]
+
+
+@lru_cache(maxsize=None)
+def aux(model, root=EVIDENCE):
+    with gzip.open(root / model / "studies.json.gz", "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_table(model, tag="main", root=EVIDENCE, columns=None):
+    return pq.read_table(root / model / (tag + ".parquet"), columns=columns)
+
+
+class Study:
+    """Arrays have axes backbone, task, item, method. IDs follow common.json."""
+
+    def __init__(self, root=EVIDENCE, models=MODELS):
+        self.models = models
+        common = read(ROOT / "configs/common.json")["tasks"]
+        self.ids = np.array([[u for u, _ in common[task]] for task in TASKS])
+        self.clusters = None
+        measures = []
+        writers, readers, tokens = [], [], []
+        for model in models:
+            shape = len(TASKS), N, len(METHODS)
+            table = load_table(
+                model, root=root, columns=["cluster", "writer", "reader", "tokens", "uid", *METRICS]
+            )
+
+            def get(k):
+                return table[k].to_numpy().reshape(shape)
+
+            assert np.all(get("uid") == self.ids[..., None])
+            c = get("cluster")[..., 0]
+            if self.clusters is not None:
+                assert np.array_equal(c, self.clusters)
+            self.clusters = c
+            writers.append(get("writer")[..., 0])
+            readers.append(get("reader")[..., 0])
+            tokens.append(get("tokens")[..., 0])
+            measures.append(np.stack([get(k) for k in METRICS], axis=-1).astype(float))
+        self.writers = np.array(writers)
+        self.readers = np.array(readers)
+        self.tokens = np.array(tokens)
+        self.data = np.stack(measures)
+
+    def __call__(self, metric, method=None):
+        a = self.data[..., METRICS.index(metric)]
+        return a if method is None else a[..., METHODS.index(method)]
+
+
+def dialogue_rows(model, task, root=EVIDENCE):
+    data = aux(model, root)
+    for kind in ("audited-dialogue", "audited-alternate"):
+        for batch in data[kind][task]["batches"]:
+            for row in batch["rows"]:
+                for turn in row["turns"]:
+                    yield dict(
+                        kind=kind,
+                        owner=batch["owner"],
+                        uid=row["uid"],
+                        sha=row["sha"],
+                        prefix=row["prefix"],
+                        domain=row["domain"],
+                        **turn,
+                    )
+
+
+def paired_roles(model, task, root=EVIDENCE):
+    """One row pair per eligible (dialogue, turn), ordered foreign then own."""
+    pairs = {}
+    for r in dialogue_rows(model, task, root):
+        if r["step"] % 3 == 1:
+            continue
+        key = r["uid"], r["step"]
+        pair = pairs.setdefault(key, {})
+        local = r["owner"] == r["reader"]
+        assert local not in pair
+        pair[local] = r
+    for key, pair in sorted(pairs.items()):
+        a, b = pair[False], pair[True]
+        assert a["owner"] != b["owner"]
+        assert all(a[k] == b[k] for k in ("uid", "sha", "reader", "step", "history", "probes"))
+        yield a, b
+
+
+def lookup_rows(model, root=EVIDENCE):
+    for batch in aux(model, root)["lookup"]["batches"]:
+        yield from batch["rows"]

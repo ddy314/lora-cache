@@ -1,0 +1,3 @@
+{"prefix":"<|im_start|>system\nRead the record. Answer briefly.<|im_end|>\n<|im_start|>user\nThe small library closes at 6 pm on Friday and noon on Saturday.\n","suffix":"When does it close on Saturday?<|im_end|>\n<|im_start|>assistant\n"}
+{"prefix":"<|im_start|>user\nA studio needs a projector and two microphones. The control panel is behind the curtain.\n","suffix":"Where is the control panel?<|im_end|>\n<|im_start|>assistant\n"}
+{"prefix":"<|im_start|>user\nThe exhibition moved from room 16 to room 31. The information desk stayed in room 16.\n","suffix":"Where should visitors go to see the exhibition?<|im_end|>\n<|im_start|>assistant\n"}
