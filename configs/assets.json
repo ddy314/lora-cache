@@ -1,0 +1,704 @@
+{
+  "q7": {
+    "repo": "Qwen/Qwen2.5-7B-Instruct",
+    "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "files": {
+      "config.json": {
+        "size": 663,
+        "git_blob": "0178295f88afc3c7f279ed284f961f8c1be00654"
+      },
+      "generation_config.json": {
+        "size": 243,
+        "git_blob": "0eb3c536657dcd12626e09eca4b6198c0cbcde1e"
+      },
+      "merges.txt": {
+        "size": 1671839,
+        "git_blob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+      },
+      "model-00001-of-00004.safetensors": {
+        "size": 3945441440,
+        "sha256": "a1333e6293854747c481288ea83b348226af178dd565c49b6f9495ba1966aba7"
+      },
+      "model-00002-of-00004.safetensors": {
+        "size": 3864726352,
+        "sha256": "f5d25a2772cb825164a2a2c0fb6d51a87e282abf21e4dd75bc5cfb3cd0ea6185"
+      },
+      "model-00003-of-00004.safetensors": {
+        "size": 3864726424,
+        "sha256": "8efdec4c1bc12317ae1a38dc42b595ce777738a64deea3fcb8a0a91381bcdfd5"
+      },
+      "model-00004-of-00004.safetensors": {
+        "size": 3556377672,
+        "sha256": "1a72d403cdf0c1ec3cb7f289f17b394a01e64394c2e9b3c0f94dbce3faf879bd"
+      },
+      "model.safetensors.index.json": {
+        "size": 27752,
+        "git_blob": "14d037fdda5a1311dcc0275003a7a370d84114e6"
+      },
+      "tokenizer.json": {
+        "size": 7031645,
+        "git_blob": "443909a61d429dff23010e5bddd28ff530edda00"
+      },
+      "tokenizer_config.json": {
+        "size": 7305,
+        "git_blob": "07bfe0640cb5a0037f9322287fbfc682806cf672"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "q4": {
+    "repo": "Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "files": {
+      "config.json": {
+        "size": 727,
+        "git_blob": "6988f134db143052042f2bd6e0c897bc6a605189"
+      },
+      "generation_config.json": {
+        "size": 238,
+        "git_blob": "432531a002c181a19de338313d2375e9d7494d7e"
+      },
+      "merges.txt": {
+        "size": 1671839,
+        "git_blob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+      },
+      "model-00001-of-00003.safetensors": {
+        "size": 3957900840,
+        "sha256": "75311d91bb08cf0b882913da464a1e722a31fb44db35208663487efb7a3d8ed6"
+      },
+      "model-00002-of-00003.safetensors": {
+        "size": 3987450520,
+        "sha256": "0b48adbb1f60e901153d91907ba11ce63bd4b8b584482e730f48808d055dfba1"
+      },
+      "model-00003-of-00003.safetensors": {
+        "size": 99630640,
+        "sha256": "7dd39ccca5e4de123c74c14af44c9bf2eb75df33b4614382af0134528e060d5d"
+      },
+      "model.safetensors.index.json": {
+        "size": 32819,
+        "git_blob": "4747b0297d3109f14db49886972e3369c9a00b2a"
+      },
+      "tokenizer.json": {
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "tokenizer_config.json": {
+        "size": 9377,
+        "git_blob": "51c1be0d9192e7f6e6596de71d0f07d58fbc32ac"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "tool": {
+    "repo": "akugel/qwen2.5-7b-instruct-toolace-qlora",
+    "revision": "06ea10494c8a8585152c3310beaca08a339077ca",
+    "files": {
+      "adapter_config.json": {
+        "size": 1103,
+        "git_blob": "2d8b114fb7dd89cdb72097aee831080a562b264e"
+      },
+      "adapter_model.safetensors": {
+        "size": 161533192,
+        "sha256": "25f9aa1139ac539b3fc978f22f6426d86d0556183d44db90e79edc7594dbef8b"
+      }
+    }
+  },
+  "sql": {
+    "repo": "vindows/qwen2.5-7b-text-to-sql",
+    "revision": "909715efd1439651aee1f34de37ec3628dbb1945",
+    "files": {
+      "adapter_config.json": {
+        "size": 1055,
+        "git_blob": "484dd94734ccb52a979206ece9b85b8ee0cce6cb"
+      },
+      "adapter_model.safetensors": {
+        "size": 161533192,
+        "sha256": "6275ad0d2964d66284f68e4eaea40dbe9b1c4971f245b1c723d11bc870c7c307"
+      }
+    }
+  },
+  "rag": {
+    "repo": "hwaking/qwen2.5-7b-rag-sft-lora",
+    "revision": "eb35b16da0cfc978c72a848e669adb960b834f7f",
+    "files": {
+      "adapter_config.json": {
+        "size": 1055,
+        "git_blob": "ef53870138baa4480118b4ef17ee0d7d93eb614c"
+      },
+      "adapter_model.safetensors": {
+        "size": 161533192,
+        "sha256": "c0f07d282b4f298f5185769d6c47e854c90e9f9e40d446dc2b82abab20739b8c"
+      }
+    }
+  },
+  "reason": {
+    "repo": "reasonrag/Qwen2.5-7B-Instruct-RAG-Lora",
+    "revision": "66984eb7f1c93323d289251462abfdc3b9f7f93b",
+    "files": {
+      "adapter_config.json": {
+        "size": 717,
+        "git_blob": "fcbf5828763b43b3c654ece6e12fa09d80587134"
+      },
+      "adapter_model.safetensors": {
+        "size": 161533584,
+        "sha256": "b6a5cd7867d51d09089e23ec61aadbe7fd922ccdba9c4018ba815156e8a64f9e"
+      }
+    }
+  },
+  "call": {
+    "repo": "arvindcr4/tool-call-lora-qwen2.5-7b",
+    "revision": "2ce0d029931124256a9e1b809cdd1a44db4d2a83",
+    "files": {
+      "adapter_config.json": {
+        "size": 727,
+        "git_blob": "bbc4ae5175faf5f50518b5474f5a52b756fd057e"
+      },
+      "adapter_model.safetensors": {
+        "size": 161533192,
+        "sha256": "3900f44677a9d979b485605f9a15e82e3074c0c9317881b957bc06c8aba4b9fa"
+      }
+    }
+  },
+  "sql2": {
+    "repo": "ritam-05/qwen2.5-7b-sql-specialist",
+    "revision": "0505bdf624ae32d3d7a571135a68100437a0d8ea",
+    "files": {
+      "adapter_config.json": {
+        "size": 1157,
+        "git_blob": "9baa0378db7820a3dfd85dfeb47889f534cc4cfe"
+      },
+      "adapter_model.safetensors": {
+        "size": 161533192,
+        "sha256": "7a4a0fd58b0eff06159f7b6004df8a0ed5f8dce11bfcf748d6cfcaa7643e00ce"
+      }
+    }
+  },
+  "squad": {
+    "repo": "datasets/rajpurkar/squad",
+    "revision": "7b6d24c440a36b6815f21b70d25016731768db1f",
+    "files": {
+      "plain_text/train-00000-of-00001.parquet": {
+        "size": 14458314,
+        "sha256": "ea7f52bac024f6b1bdc7aaa2a4ee302cba8c2fdc8d4a235cf18a9a5196b6175b"
+      },
+      "plain_text/validation-00000-of-00001.parquet": {
+        "size": 1819889,
+        "sha256": "8c6646d36bd5a95061e076788cf3161d11f6f3e7d625dac7a83bbed0a49f69f7"
+      }
+    }
+  },
+  "boolq": {
+    "repo": "datasets/google/boolq",
+    "revision": "35b264d03638db9f4ce671b711558bf7ff0f80d5",
+    "files": {
+      "data/train-00000-of-00001.parquet": {
+        "size": 3685146,
+        "sha256": "4f028e992c0bd4df30b9f056f4946b64f5c23028034ff0ed5ea467d8538cc623"
+      },
+      "data/validation-00000-of-00001.parquet": {
+        "size": 1257630,
+        "sha256": "52355d11524b4b874a9b9dcc278feb10f672d52c4f4eff9872e695ede59820f8"
+      }
+    }
+  },
+  "hermes": {
+    "repo": "datasets/NousResearch/hermes-function-calling-v1",
+    "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+    "files": {
+      "func-calling-singleturn.json": {
+        "size": 17793686,
+        "sha256": "fb2df9fe3f295dfd65b223c2dbf04d6b90006357d737f8f8927749f0bea09527"
+      }
+    }
+  },
+  "spider": {
+    "repo": "datasets/xlangai/spider",
+    "revision": "0c350918f3f29ec754f1181c65cdce76cd6c133c",
+    "files": {
+      "spider/train-00000-of-00001.parquet": {
+        "size": 831359,
+        "sha256": "cb4b681558f6f8f428e516fb94c5a1cb19c5a0a0c153c0618c8cc4a28115d4cb"
+      },
+      "spider/validation-00000-of-00001.parquet": {
+        "size": 125887,
+        "sha256": "c3e2a46303899a2d4afe3f6a3a62e59f8d589f241b3cbfb52356479b1f054888"
+      }
+    }
+  },
+  "hotpot": {
+    "repo": "datasets/hotpotqa/hotpot_qa",
+    "revision": "1908d6afbbead072334abe2965f91bd2709910ab",
+    "files": {
+      "distractor/validation-00000-of-00001.parquet": {
+        "size": 27452575,
+        "sha256": "c20b638ca82b21d04fe12e14ff417ad05153d4d215a65de54497fca4e972f7c6"
+      }
+    }
+  },
+  "bfcl": {
+    "repo": "datasets/gorilla-llm/Berkeley-Function-Calling-Leaderboard",
+    "revision": "61fc0608cfd831fcfbbaa676ebdfef0ed963eeda",
+    "files": {
+      "BFCL_v3_live_multiple.json": {
+        "size": 3891342,
+        "git_blob": "fd956897939d662b40562a5f045beb694195e44c"
+      },
+      "BFCL_v3_live_simple.json": {
+        "size": 260128,
+        "git_blob": "41fb0bf61e8c0cdeb9f73b28288cbd3140f3558c"
+      },
+      "BFCL_v3_multiple.json": {
+        "size": 316583,
+        "git_blob": "83643fa853e7a29a50e7303b0279284c37dd63c8"
+      },
+      "BFCL_v3_parallel.json": {
+        "size": 172094,
+        "git_blob": "adb343e9d4139976924239026c3689ae4886ed6d"
+      },
+      "BFCL_v3_parallel_multiple.json": {
+        "size": 347080,
+        "git_blob": "832039d6758e2569d65342b3fc9524924a03832a"
+      },
+      "BFCL_v3_simple.json": {
+        "size": 280474,
+        "git_blob": "927611976758b084570299cbda641199b9368765"
+      },
+      "possible_answer/BFCL_v3_live_multiple.json": {
+        "size": 199668,
+        "git_blob": "b2f4c71547d3a534e2e40231db14943bfa81cc74"
+      },
+      "possible_answer/BFCL_v3_live_simple.json": {
+        "size": 46971,
+        "git_blob": "33b95487d895b4e5684423e8aaf426e9621c3b4c"
+      },
+      "possible_answer/BFCL_v3_multiple.json": {
+        "size": 32254,
+        "git_blob": "1f2f1fbfd9b7c8859ef5a92d6c18b0a6b2bc2663"
+      },
+      "possible_answer/BFCL_v3_parallel.json": {
+        "size": 65905,
+        "git_blob": "474e53307f47d51e1fcfd73cb5e7cdbbadf48db9"
+      },
+      "possible_answer/BFCL_v3_parallel_multiple.json": {
+        "size": 74601,
+        "git_blob": "9f91131098d7b93492043ea55e7754a55bb57d69"
+      },
+      "possible_answer/BFCL_v3_simple.json": {
+        "size": 60809,
+        "git_blob": "4985e93c8035ed012e1f38123761bc719aed146e"
+      }
+    }
+  },
+  "sqlctx": {
+    "repo": "datasets/b-mc2/sql-create-context",
+    "revision": "9d80a6a118b838d9defc3798d659a54a2ac2ff37",
+    "files": {
+      "sql_create_context_v4.json": {
+        "size": 21752418,
+        "sha256": "280961458ccb74731104ae9af715797a0332327a33a210120a6884085a5c03f0"
+      }
+    }
+  },
+  "q05": {
+    "repo": "Qwen/Qwen2.5-0.5B-Instruct",
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "files": {
+      "config.json": {
+        "size": 659,
+        "git_blob": "0dbb161213629a23f0fc00ef286e6b1e366d180f"
+      },
+      "generation_config.json": {
+        "size": 242,
+        "git_blob": "dfc11073787daf1b0f9c0f1499487ab5f4c93738"
+      },
+      "merges.txt": {
+        "size": 1671839,
+        "git_blob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+      },
+      "model.safetensors": {
+        "size": 988097824,
+        "sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe"
+      },
+      "tokenizer.json": {
+        "size": 7031645,
+        "git_blob": "443909a61d429dff23010e5bddd28ff530edda00"
+      },
+      "tokenizer_config.json": {
+        "size": 7305,
+        "git_blob": "07bfe0640cb5a0037f9322287fbfc682806cf672"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "q15": {
+    "repo": "Qwen/Qwen2.5-1.5B-Instruct",
+    "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "files": {
+      "config.json": {
+        "size": 660,
+        "git_blob": "f81ead14ab072d65a07817f83a3ee0e5a1890d10"
+      },
+      "generation_config.json": {
+        "size": 242,
+        "git_blob": "dfc11073787daf1b0f9c0f1499487ab5f4c93738"
+      },
+      "merges.txt": {
+        "size": 1671839,
+        "git_blob": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+      },
+      "model.safetensors": {
+        "size": 3087467144,
+        "sha256": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee"
+      },
+      "tokenizer.json": {
+        "size": 7031645,
+        "git_blob": "443909a61d429dff23010e5bddd28ff530edda00"
+      },
+      "tokenizer_config.json": {
+        "size": 7305,
+        "git_blob": "07bfe0640cb5a0037f9322287fbfc682806cf672"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "q8": {
+    "repo": "Qwen/Qwen3-8B",
+    "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "files": {
+      "config.json": {
+        "size": 728,
+        "git_blob": "d46195ac87f837ad233d02b2f80f148bf7c005e0"
+      },
+      "generation_config.json": {
+        "size": 239,
+        "git_blob": "20a8a9156fc8c3f25295ca067f61fdf120d517c5"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "git_blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model-00001-of-00005.safetensors": {
+        "size": 3996250744,
+        "sha256": "31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f"
+      },
+      "model-00002-of-00005.safetensors": {
+        "size": 3993160032,
+        "sha256": "5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282"
+      },
+      "model-00003-of-00005.safetensors": {
+        "size": 3959604768,
+        "sha256": "c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836"
+      },
+      "model-00004-of-00005.safetensors": {
+        "size": 3187841392,
+        "sha256": "b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a"
+      },
+      "model-00005-of-00005.safetensors": {
+        "size": 1244659840,
+        "sha256": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff"
+      },
+      "model.safetensors.index.json": {
+        "size": 32878,
+        "git_blob": "2b85c00f1b118961cd7a477e2bba0fe197a4ce1a"
+      },
+      "tokenizer.json": {
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "tokenizer_config.json": {
+        "size": 9732,
+        "git_blob": "417d038a63fa3de29cfde265caedae14d1a58d92"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "sm": {
+    "repo": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "files": {
+      "config.json": {
+        "size": 861,
+        "git_blob": "36293b6099200eb8aeb55ae2c01bca2ba46d80d0"
+      },
+      "generation_config.json": {
+        "size": 132,
+        "git_blob": "da6c4d71a43aa7e6f785bdbb28ea5025438a73fa"
+      },
+      "merges.txt": {
+        "size": 466391,
+        "git_blob": "69503b13f727ba3812b6803e97442a6de05ef5eb"
+      },
+      "model.safetensors": {
+        "size": 269060552,
+        "sha256": "5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c"
+      },
+      "special_tokens_map.json": {
+        "size": 655,
+        "git_blob": "44719d2e365acac0637fd25a3acf46494ca45940"
+      },
+      "tokenizer.json": {
+        "size": 2104556,
+        "git_blob": "f922b1797f0c88e71addc8393787831f2477a4bd"
+      },
+      "tokenizer_config.json": {
+        "size": 3764,
+        "git_blob": "8c7b22013909450429303ed10be4398bd63f5457"
+      },
+      "vocab.json": {
+        "size": 800662,
+        "git_blob": "0ad5ecc2035b7031b88afb544ee95e2d49baa484"
+      }
+    }
+  },
+  "sm17": {
+    "repo": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+    "revision": "31b70e2e869a7173562077fd711b654946d38674",
+    "files": {
+      "config.json": {
+        "size": 908,
+        "git_blob": "207e75b189e8d8b72a8966dddcce5502f653e5ba"
+      },
+      "generation_config.json": {
+        "size": 132,
+        "git_blob": "da6c4d71a43aa7e6f785bdbb28ea5025438a73fa"
+      },
+      "merges.txt": {
+        "size": 466391,
+        "git_blob": "69503b13f727ba3812b6803e97442a6de05ef5eb"
+      },
+      "model.safetensors": {
+        "size": 3422777952,
+        "sha256": "f55217be716b6a997b97b9d8d7eb6fad02e00858f5010ec24f64603c3a98a0e8"
+      },
+      "special_tokens_map.json": {
+        "size": 655,
+        "git_blob": "44719d2e365acac0637fd25a3acf46494ca45940"
+      },
+      "tokenizer.json": {
+        "size": 2104556,
+        "git_blob": "f922b1797f0c88e71addc8393787831f2477a4bd"
+      },
+      "tokenizer_config.json": {
+        "size": 3764,
+        "git_blob": "8c7b22013909450429303ed10be4398bd63f5457"
+      },
+      "vocab.json": {
+        "size": 800662,
+        "git_blob": "0ad5ecc2035b7031b88afb544ee95e2d49baa484"
+      }
+    }
+  },
+  "q06": {
+    "repo": "Qwen/Qwen3-0.6B",
+    "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "files": {
+      "config.json": {
+        "size": 726,
+        "git_blob": "f5c3703b78ae2a478ae15b247e9f855e0ce2107b"
+      },
+      "generation_config.json": {
+        "size": 239,
+        "git_blob": "20a8a9156fc8c3f25295ca067f61fdf120d517c5"
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "git_blob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      "model.safetensors": {
+        "size": 1503300328,
+        "sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b"
+      },
+      "tokenizer.json": {
+        "size": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "tokenizer_config.json": {
+        "size": 9732,
+        "git_blob": "417d038a63fa3de29cfde265caedae14d1a58d92"
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "git_blob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    }
+  },
+  "db": {
+    "repo": "datasets/Bigyan08/sqlrl-spider-dev-eval",
+    "revision": "59b447d2f3c628d5b402f0a7742a3603f1d944d8",
+    "files": {
+      "databases/battle_death/battle_death.sqlite": {
+        "size": 28672,
+        "git_blob": "b7bb0daa4768cbd6e47c3ee7684e83907c0323be"
+      },
+      "databases/car_1/car_1.sqlite": {
+        "size": 65536,
+        "git_blob": "b2c94f19fb637f9234b514bfb2f41ea94b31dec3"
+      },
+      "databases/concert_singer/concert_singer.sqlite": {
+        "size": 36864,
+        "git_blob": "5b06f95a70eac2ebb0d5f7cef67989c12665eed4"
+      },
+      "databases/course_teach/course_teach.sqlite": {
+        "size": 28672,
+        "git_blob": "15eff134cbb8b92da1ba45cd446de0bc8c0af4af"
+      },
+      "databases/cre_Doc_Template_Mgt/cre_Doc_Template_Mgt.sqlite": {
+        "size": 24576,
+        "git_blob": "df09eb910edea6c639bcd5bf010fa199d4bfec4e"
+      },
+      "databases/dog_kennels/dog_kennels.sqlite": {
+        "size": 49152,
+        "git_blob": "102f9e770a76366af3c45878a46ce0ddbeb77690"
+      },
+      "databases/employee_hire_evaluation/employee_hire_evaluation.sqlite": {
+        "size": 36864,
+        "git_blob": "daa2ecfdd2e6030bbe476d6a891b79eead647fee"
+      },
+      "databases/flight_2/flight_2.sqlite": {
+        "size": 77824,
+        "git_blob": "657a06136e3968d08b18543009765b7a67c787f0"
+      },
+      "databases/museum_visit/museum_visit.sqlite": {
+        "size": 28672,
+        "git_blob": "36aa825e1c8afbce191539deb070c5bf0a076287"
+      },
+      "databases/network_1/network_1.sqlite": {
+        "size": 28672,
+        "git_blob": "8eac1cc841cf49a0b596a7df232e6cb8b3fde723"
+      },
+      "databases/orchestra/orchestra.sqlite": {
+        "size": 32768,
+        "git_blob": "054d4f92e1512c7eb8699f61b5ead49c82e28594"
+      },
+      "databases/pets_1/pets_1.sqlite": {
+        "size": 16384,
+        "git_blob": "0e2fac07993409a0db9ce89538a564a9588cf9cb"
+      },
+      "databases/poker_player/poker_player.sqlite": {
+        "size": 20480,
+        "git_blob": "99fec5f0029860d39b4bb5939c6be06896a68f37"
+      },
+      "databases/real_estate_properties/real_estate_properties.sqlite": {
+        "size": 32768,
+        "git_blob": "8432e6b3ee88edaff6caa08ba659139d33ded7c1"
+      },
+      "databases/singer/singer.sqlite": {
+        "size": 20480,
+        "git_blob": "62c79092c0b2d2eca0b283ad355f47df51886219"
+      },
+      "databases/student_transcripts_tracking/student_transcripts_tracking.sqlite": {
+        "size": 49152,
+        "git_blob": "f336b2e73964da4d662d15ef0fa1db8bb1b82eb3"
+      },
+      "databases/tvshow/tvshow.sqlite": {
+        "size": 28672,
+        "git_blob": "27f07498c46ef1b9dcd2676d62b92faec2ccbd34"
+      },
+      "databases/voter_1/voter_1.sqlite": {
+        "size": 20480,
+        "git_blob": "0fe9731f6d979e6175271daf9b150b19c4f8a1c9"
+      },
+      "databases/world_1/world_1.sqlite": {
+        "size": 319488,
+        "sha256": "17b986695f16786d58d66f85e49dba87bdfe72953207ab9b1b49da9d2301ef65"
+      },
+      "databases/wta_1/wta_1.sqlite": {
+        "size": 104738816,
+        "sha256": "8f20747456d7748674b4f05432f3de96446ced95b8bd5a6fd01284f6c28f727c"
+      }
+    }
+  },
+  "coqa": {
+    "repo": "datasets/stanfordnlp/coqa",
+    "revision": "0d9e9952f1ef6e5415492d3d84b5873259137e3c",
+    "files": {
+      "data/train-00000-of-00001.parquet": {
+        "size": 11394343,
+        "sha256": "4272ee344ef27112c50237a1ae3b1c90e65e11a101d6874b2f57e4c08d147135"
+      },
+      "data/validation-00000-of-00001.parquet": {
+        "size": 793144,
+        "sha256": "d66f4811dd137818923a3db7a629ce3cf9e73977b5e2541471311c1566bf349f"
+      }
+    }
+  },
+  "bfturn": {
+    "repo": "datasets/gorilla-llm/Berkeley-Function-Calling-Leaderboard",
+    "revision": "61fc0608cfd831fcfbbaa676ebdfef0ed963eeda",
+    "files": {
+      "BFCL_v3_multi_turn_base.json": {
+        "size": 391058,
+        "git_blob": "0349c2c6f8c2ecc0b23eb1ea8dcbff42c3ed626a"
+      },
+      "BFCL_v3_multi_turn_long_context.json": {
+        "size": 392651,
+        "git_blob": "aa34b70b598ed6444deefe8867fb9000f5f5f470"
+      },
+      "multi_turn_func_doc/gorilla_file_system.json": {
+        "size": 13951,
+        "git_blob": "55ea49cbc240b35974de971aec880f6b25a33f5c"
+      },
+      "multi_turn_func_doc/math_api.json": {
+        "size": 9158,
+        "git_blob": "52a911035a2b71390027e02af70c1abb904c71b3"
+      },
+      "multi_turn_func_doc/message_api.json": {
+        "size": 6097,
+        "git_blob": "bc2846829b1552b9b131662b5576f8cd58d8cc17"
+      },
+      "multi_turn_func_doc/posting_api.json": {
+        "size": 10573,
+        "git_blob": "2a8737a376640ba304c313d23d63049927f823eb"
+      },
+      "multi_turn_func_doc/ticket_api.json": {
+        "size": 6577,
+        "git_blob": "1ac2452e8f69261cd34fe78513c6d6605f9088f5"
+      },
+      "multi_turn_func_doc/trading_bot.json": {
+        "size": 14075,
+        "git_blob": "006a2a336c75d6c566a65118c7963bfee15ca0e7"
+      },
+      "multi_turn_func_doc/travel_booking.json": {
+        "size": 15930,
+        "git_blob": "69bf5ad2863fb675e3cedc2904f1f3f43d507851"
+      },
+      "multi_turn_func_doc/vehicle_control.json": {
+        "size": 17545,
+        "git_blob": "641c163f1195019edcbffd9d4bfeee265f9e8cb3"
+      },
+      "possible_answer/BFCL_v3_multi_turn_base.json": {
+        "size": 80428,
+        "git_blob": "1205952643d9fb5445aa56286f3dff8dbc88556a"
+      },
+      "possible_answer/BFCL_v3_multi_turn_long_context.json": {
+        "size": 116024,
+        "git_blob": "7e7d622d43be9079b73e8313604e234e968bef60"
+      }
+    }
+  },
+  "spidersrc": {
+    "repo": "datasets/HAL-9001/spider-databases",
+    "revision": "4a01bbac6520cd35b216db9e1724e5e1ada60aa4",
+    "files": {
+      "spider_data.zip": {
+        "size": 205800266,
+        "sha256": "00636695dabed6b5f4b8328a16b13e069a2f16591d5efcce57660669c85b121b"
+      }
+    }
+  }
+}
