@@ -1,0 +1,7 @@
+# Sensitivity to the training sample
+
+Two checks used the original 0.5B training seed. A run from the saved weights reproduced the full table and a fresh fit with a newer PyTorch patch gave a similar reduction in KL. Both checks kept all training IDs fixed.
+
+To vary the experts themselves, repeat the 0.5B experiment with training seeds 2203, 3203 and 4203 in addition to the original 1203. These seeds were chosen before launching the new fits. Each changes the example shuffle, factor initialization and batch order together. Draw the same number of examples per task from the same training sources. Samples can overlap. Reuse no expert weights or expert calibration moments. Keep the base, calibration texts, evaluation prompts, reader assignments, schedules, training settings, calibration hyperparameters and decoding fixed. Use the same environment as the original experiment.
+
+Run all ten conditions on the 1,536 common prompts. Also run both opening-writer schedules on all 96 dialogues per corpus. Report the reduction in pooled per-answer KL, the change in exact agreement and the inherited-versus-own interaction for CoQA and BFCL separately for every seed. Compare training example overlap. Do not count repeated evaluations on the same prompts as new independent questions or pool the extra runs into the primary result. This check concerns the three controlled 0.5B experts. The published 7B adapters cannot be retrained from these sources.
