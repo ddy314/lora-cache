@@ -4,6 +4,14 @@ A conversation consists of token blocks. One adapter writes each block, and a la
 
 The examples use a single active request. The model runs in evaluation mode on one device with full causal attention. The code supports dense Qwen2, Qwen3 and Llama-family projections in the tested Transformers layout. It uses neither quantized modules nor sliding windows. Keep the input LoRAs unmerged.
 
+## Install the library
+
+The examples below run from a source checkout. To use just the library in your own model environment, install from the checkout with `python -m pip install .`, or install the [release wheel](https://github.com/ddy314/lora-cache/releases/download/v0.1.0/value_frames-0.1.0-py3-none-any.whl). Start with a PyTorch build matched to your device. The following command adds the PEFT dependencies as well.
+
+```sh
+python -m pip install 'value-frames[peft] @ https://github.com/ddy314/lora-cache/releases/download/v0.1.0/value_frames-0.1.0-py3-none-any.whl'
+```
+
 ## Run the small example
 
 Start with the [model environment](reproduction.md#model-environment) and a source checkout. Use `bash examples/quickstart.sh` for a CUDA GPU with bfloat16, or `bash examples/quickstart.sh cpu` for the smallest run. The [script](../examples/quickstart.sh) fetches Qwen2.5 0.5B Instruct, SQuAD and the single-turn portion of Hermes. The download is about 1 GiB. Every run creates a separate directory under `tmp`. The script prints the path at the end.
