@@ -172,6 +172,7 @@ def project():
         "reports/estimates.json",
         "reports/outcomes.csv",
         "reports/sql-budget.csv",
+        "reports/sql-base.csv",
         "artifacts/explorer.html",
     ] + ["artifacts/" + p for p in PAPERS]:
         out[key] = ROOT / key

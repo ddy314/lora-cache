@@ -226,3 +226,69 @@ def sql_execution(s, root=EVIDENCE):
                 *(tab[prefix + k].to_numpy().reshape(N, 3)[:, 1:] for k in ("score", "valid"))
             )
     return result
+
+
+def base_overlap(base, scores, same_text, databases):
+    """Break down a paired execution gap by the base and replay grades at 256 tokens."""
+    y, z, same, db = map(np.asarray, (base, scores, same_text, databases))
+    if (
+        not y.size
+        or y.ndim != 1
+        or db.shape != y.shape
+        or same.shape != z.shape
+        or z.shape != (y.size, 3)
+    ):
+        raise ValueError("Pair the base and all three methods on each question")
+    if not all(np.isin(v, (0, 1)).all() for v in (y, z, same)):
+        raise ValueError("Use binary grades and text matches")
+    if np.any(same.astype(bool) & (z != y[:, None])):
+        raise ValueError("Identical answers must have the same execution result")
+    y, z = y.astype(int), z.astype(int)
+    rows = []
+    for b in (1, 0):
+        for r in (1, 0):
+            mask = (y == b) & (z[:, 0] == r)
+            if not mask.any():
+                continue
+            # Keep the two discordances separate. A net gap can hide many changes.
+            raw, frame = z[mask, 1:].T
+            gap = raw - frame
+            row = dict(
+                base=b,
+                replay=r,
+                n=int(mask.sum()),
+                databases=len(np.unique(db[mask])),
+                raw=int(raw.sum()),
+                frame=int(frame.sum()),
+                raw_only=int((gap == 1).sum()),
+                frame_only=int((gap == -1).sum()),
+                raw_base_text=int(same[mask, 1].sum()),
+                frame_base_text=int(same[mask, 2].sum()),
+            )
+            for unit, labels in (("question", np.arange(len(raw))), ("database", db[mask])):
+                draws = weights(np.random.default_rng(SEED), labels) @ gap
+                lo, hi = np.quantile(draws, [0.025, 0.975])
+                row.update({unit + "_lo": float(lo), unit + "_hi": float(hi)})
+            row["raw_minus_frame"] = float(gap.mean())
+            rows.append(row)
+    assert sum(v["n"] for v in rows) == len(y)
+    assert sum(v["raw_only"] - v["frame_only"] for v in rows) == int((z[:, 1] - z[:, 2]).sum())
+    return rows
+
+
+def sql_base(root=EVIDENCE):
+    """Prompt-keyed text digests test whether the same decoded string was produced."""
+    b = load_table("q7", "long-base", root)
+    assert b.num_rows == N and set(b["method"].to_pylist()) == {"native"}
+    rows = []
+    for reader in ("sql", "sql2"):
+        t = load_table("q7", "long-" + reader, root)
+        assert np.array_equal(t["method"].to_numpy().reshape(N, 3), np.tile(BASIC, (N, 1)))
+        for k in ("sha", "cluster", "uid"):
+            assert (t[k].to_numpy().reshape(N, 3) == b[k].to_numpy()[:, None]).all()
+        same = t["text_hash"].to_numpy().reshape(N, 3) == b["text_hash"].to_numpy()[:, None]
+        by_group = base_overlap(
+            b["score"].to_numpy(), t["score"].to_numpy().reshape(N, 3), same, b["cluster"].to_numpy()
+        )
+        rows.extend(dict(reader=reader, **r) for r in by_group)
+    return rows

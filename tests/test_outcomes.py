@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from analysis.outcomes import budget_contrast, execution_counts, transitions
+from analysis.outcomes import base_overlap, budget_contrast, execution_counts, transitions
 from analysis.records import BASIC
 
 
@@ -91,3 +91,28 @@ def test_partition_execution_gap():
         execution_counts(data, np.zeros_like(masks))
     with pytest.raises(ValueError, match="same queries"):
         execution_counts(data, masks[1:])
+
+
+def test_base_success_and_decoded_identity_are_separate():
+    base = np.array([1, 1, 1, 0, 0])
+    scores = np.array([[0, 1, 0], [0, 1, 1], [0, 0, 1], [1, 1, 0], [0, 0, 0]])
+    same = np.zeros_like(scores)
+    same[0, 1] = same[3, 2] = 1
+    db = ["a", "a", "b", "b", "c"]
+    out = {(r["base"], r["replay"]): r for r in base_overlap(base, scores, same, db)}
+    assert set(out) == {(1, 0), (0, 1), (0, 0)}
+    r = out[1, 0]
+    assert r["n"] == 3 and r["databases"] == 2
+    assert r["raw"] == r["frame"] == 2 and r["raw_minus_frame"] == 0
+    assert r["raw_only"] == r["frame_only"] == 1
+    assert r["raw_base_text"] == 1 and r["frame_base_text"] == 0
+    assert r["question_lo"] < 0 < r["question_hi"]
+    assert out[0, 1]["frame_base_text"] == 1
+    assert out[0, 1]["database_lo"] == out[0, 1]["database_hi"] == 1
+    with pytest.raises(ValueError, match="Pair"):
+        base_overlap(base, scores[::-1, 1:], same, db)
+    with pytest.raises(ValueError, match="binary"):
+        base_overlap(base * 2, scores, same, db)
+    same[0, 0] = 1
+    with pytest.raises(ValueError, match="Identical"):
+        base_overlap(base, scores, same, db)
