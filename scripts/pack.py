@@ -165,10 +165,11 @@ def pack(model, source, target, primary_only=False):
             meta["train"] = {s: read(path / "train" / (s + ".json")) for s in roles(model)}
         meta["diagnostics"] = {p.stem: read(p) for p in sorted((path / "diagnostics").glob("*.json"))}
         if model in AUX:
-            meta["compiled"] = read(path / "compiled.json")
+            for key in ("compiled", "compiled64", "compression"):
+                meta[key] = read(path / (key + ".json"))
             meta["devread"] = read(path / "devread.json")
             meta["pairfit"] = read(path / "pairfit.json")
-            for tag in ["intervene", "ordered"]:
+            for tag in ["intervene", "ordered", "limited"]:
                 meta[tag] = {t: read(path / tag / (t + ".json")) for t in TASKS}
             for tag in ["audited-dialogue", "audited-alternate"]:
                 meta[tag] = {t: batches(path / tag / t) for t in ("coqa", "bfcl")}
@@ -190,10 +191,9 @@ def pack(model, source, target, primary_only=False):
         if model == "q7":
             meta["return-legs"] = read(path / "return-legs.json")
             meta["peft-time"] = read(path / "peft-time.json")
-            meta["peft-documents"] = [
-                read(f) for f in sorted((path / "peft-documents").glob("[0-9]*.json"))
-            ]
-            assert len(meta["peft-documents"]) == 64
+            for key in ("peft-documents", "peft-budget"):
+                meta[key] = [read(f) for f in sorted((path / key).glob("[0-9]*.json"))]
+                assert len(meta[key]) == 64
             for tag in ("long-sql", "long-sql2", "long-base"):
                 meta[tag] = generation(path, folder, model, tag)
     payload = json.dumps(meta, separators=(",", ":"), allow_nan=False, sort_keys=True).encode()

@@ -5,6 +5,7 @@ from typing import Iterable
 
 import torch
 
+from .budget import Allocation, RankMenu, directions
 from .core import Values, fit
 from .observations import add_moments, normalise, rows
 
@@ -79,12 +80,45 @@ def calibrate(
     interface pools one stream. The paper mixes two separately normalized
     streams using the batch programs in scripts/.
     """
+    if not (isinstance(rank, int) and rank >= 0 and 0 < radius < 1 and ridge > 0):
+        raise ValueError("Need nonnegative rank, positive ridge and 0 < radius < 1")
+    moments = _stream(model, adapter, blocks)
+    mat, bias, _ = fit(moments, rank=rank, lam=ridge, cap=radius)
+    return Values.create(mat, bias)
+
+
+@torch.inference_mode()
+def calibrate_budgeted(
+    model, adapter: str, blocks: Iterable[Block], *, ceiling=64, max_head_rank=8, ridge=0.05, radius=0.65
+) -> Allocation:
+    """Fit maps under a ceiling on the exported ranks of both V and O in each layer.
+
+    Use compile_adapter(model, adapter, result.values, path, rank=result.ranks).
+    The budget includes the original adapter columns of each projection.
+    """
+    cfg = model.config
+    groups = cfg.num_attention_heads // cfg.num_key_value_heads
+
+    def width(projection):
+        if adapter in getattr(projection, "lora_A", {}):
+            return projection.lora_A[adapter].out_features
+        return 0
+
+    caps = []
+    for layer in model.get_base_model().model.layers:
+        att = layer.self_attn
+        caps.append(directions(ceiling, width(att.v_proj), width(att.o_proj), groups))
+    menu = RankMenu(
+        _stream(model, adapter, blocks), max_head_rank=max_head_rank, ridge=ridge, radius=radius
+    )
+    return menu.choose(caps)
+
+
+def _stream(model, adapter, blocks):
     if model.training or getattr(model, "_value_frames_active", False):
         raise ValueError("Call model.eval() and close any active Session before calibration")
     if adapter not in model.peft_config:
         raise KeyError(adapter)
-    if not (isinstance(rank, int) and rank >= 0 and 0 < radius < 1 and ridge > 0):
-        raise ValueError("Need nonnegative rank, positive ridge and 0 < radius < 1")
     cfg = model.config
     if cfg.model_type not in ("qwen2", "qwen3", "llama") or getattr(cfg, "use_sliding_window", False):
         raise ValueError("Expected full causal Qwen2, Qwen3 or Llama attention")
@@ -121,6 +155,4 @@ def calibrate(
     for i in range(len(body.layers)):
         if not torch.all(stats["mm", i] > 0):
             raise ValueError("No prefix attention on a head. Supply more representative blocks")
-    moments = normalise(stats, len(body.layers))
-    mat, bias, _ = fit(moments, rank=rank, lam=ridge, cap=radius)
-    return Values.create(mat, bias)
+    return normalise(stats, len(body.layers))

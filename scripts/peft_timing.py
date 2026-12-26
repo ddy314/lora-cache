@@ -26,7 +26,10 @@ def elapsed(sync, start):
 def measure(lm, frames, prefix, cue, kind, a, verify, *, first_logits=None):
     device = prefix.device
     sync = torch.cuda.synchronize if device.type == "cuda" else (lambda: None)
-    writer, reader = ("f0", "f1") if kind == "compiled" else ("n0", "n1")
+    if kind not in ("replay", "raw", "hooks", "compiled", "compact"):
+        raise ValueError(f"Unknown timing path {kind}")
+    tag = {"compiled": "f", "compact": "c"}.get(kind, "n")
+    writer, reader = tag + "0", tag + "1"
     cap = prefix.shape[1] + cue.shape[1] + a.steps
     lm.set_adapter(writer)
     if kind == "hooks":
@@ -97,17 +100,20 @@ def setup(a):
     names = experts(a.model)
     w, r = names[0], names[2]
     dtype = torch.bfloat16 if a.device == "cuda" else torch.float32
-    lm = load(
-        path,
-        {
-            "n0": path.parent / w,
-            "n1": path.parent / r,
-            "f0": Path("tmp/compiled") / a.model / w,
-            "f1": Path("tmp/compiled") / a.model / r,
-        },
-        a.device,
-        dtype,
-    )
+    folders = {
+        "n0": path.parent / w,
+        "n1": path.parent / r,
+        "f0": Path("tmp/compiled") / a.model / w,
+        "f1": Path("tmp/compiled") / a.model / r,
+    }
+    if getattr(a, "compact", False):
+        folders.update(
+            {
+                f"c{i}": Path("tmp/compiled") / (a.model + "-select64") / name
+                for i, name in enumerate([w, r])
+            }
+        )
+    lm = load(path, folders, a.device, dtype)
     frames = {
         f"n{i}": Values.load(Path("tmp/frames") / a.model / (s + ".safetensors")).to(a.device)
         for i, s in enumerate([w, r])

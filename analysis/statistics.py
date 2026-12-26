@@ -273,6 +273,8 @@ def full(root=EVIDENCE):
         followup={m: followup(m, root) for m in AUX},
         longer=longer(root),
         peft_docs=peft_documents(root),
+        peft_budget=peft_documents(root, compact=True),
+        budget={m: budgets(m, root) for m in AUX},
     )
 
 
@@ -362,9 +364,11 @@ def rewriting(model, task, root=EVIDENCE):
     return results
 
 
-def peft_documents(root=EVIDENCE):
-    rows = aux("q7", root)["peft-documents"]
-    order = ("replay", "raw", "hooks", "compiled")
+def peft_documents(root=EVIDENCE, *, compact=False):
+    rows = aux("q7", root)["peft-budget" if compact else "peft-documents"]
+    order = (
+        ("replay", "raw", "compiled", "compact") if compact else ("replay", "raw", "hooks", "compiled")
+    )
     rng = np.random.default_rng(SEED)
     result = {}
     for n, sub in [("all", rows), ("short", rows[:32]), ("long", rows[32:])]:
@@ -390,5 +394,93 @@ def peft_documents(root=EVIDENCE):
                 for j in [2, 3]:
                     diff = vals[:, j] - vals[:, 1]
                     results[metric][order[j] + "_minus_raw"] = estimate(diff.mean(), w @ diff)
+                if compact and metric not in ("first", "total"):
+                    diff = vals[:, 3] - vals[:, 2]
+                    results[metric]["compact_minus_compiled"] = estimate(diff.mean(), w @ diff)
         result[n] = results
     return result
+
+
+def budgets(model, root=EVIDENCE):
+    """Paired, task-stratified comparisons on recorded answers at fixed rank ceilings."""
+    z = aux(model, root)
+    common = z["limited"]
+    methods = common[TASKS[0]]["methods"]
+    y = np.array(
+        [
+            [
+                [r["scores"][k][0] for k in methods]
+                for r in sorted(common[task]["rows"], key=lambda x: x["index"])
+            ]
+            for task in TASKS
+        ]
+    )
+    assert y.shape == (3, 128, 9) and methods[:3] == list(BASIC)
+    rng = np.random.default_rng(SEED)
+    draw = np.mean([weights(rng, np.arange(y.shape[1])) @ t for t in y], axis=0)
+    mean = y.mean(axis=(0, 1))
+    results = {}
+    for j, k in enumerate(methods):
+        results[k] = dict(
+            kl=estimate(mean[j], draw[:, j]),
+            by_task=dict(zip(TASKS, y[:, :, j].mean(1).tolist(), strict=True)),
+        )
+        if k in BASIC:
+            continue
+        results[k]["retained"] = estimate(
+            (mean[1] - mean[j]) / (mean[1] - mean[2]),
+            (draw[:, 1] - draw[:, j]) / (draw[:, 1] - draw[:, 2]),
+        )
+        fitted = [e["cases"][k] for e in z["compression"]["experts"].values()]
+        results[k]["calibration_gain"] = sum(r["gain"] for r in fitted)
+        results[k]["directions"] = max(sum(row) for r in fitted for row in r["ranks"])
+        results[k]["max_rank"] = max(max(max(r["o"]), max(r["v"])) for r in fitted)
+        if k.startswith("select"):
+            even = methods.index(k.replace("select", "even"))
+            results[k]["minus_even"] = estimate(mean[j] - mean[even], draw[:, j] - draw[:, even])
+    files = {}
+    for key in ("compiled", "compiled64"):
+        rec = z[key]
+        size = np.array([f["bytes"] for f in rec["experts"].values()])
+        files[key] = dict(
+            mib=size.mean() / 2**20,
+            max_rank=max(max(f["ranks"]) for f in rec["experts"].values()),
+            **rec["comparison"],
+        )
+    return dict(probes=results, files=files)
+
+
+def direction_profile(s):
+    """Describe tails within ordered transfers, retaining every handoff in the main estimate."""
+    profiles = []
+    for i, m in enumerate(s.models):
+        for j, t in enumerate(TASKS):
+            for who in np.unique(s.writers[i, j]):
+                selection = s.writers[i, j] == who
+                gap = s("kl", "frame")[i, j, selection] - s("kl", "raw")[i, j, selection]
+                interval = paired(gap)
+                restart = (gap.sum() - gap) / (len(gap) - 1)
+                k = np.flatnonzero(selection)[np.argmax(gap)]
+                profiles.append(
+                    dict(
+                        model=m,
+                        task=t,
+                        writer=who,
+                        reader=s.readers[i, j, 0],
+                        n=len(gap),
+                        better=int((gap < 0).sum()),
+                        worse=int((gap > 0).sum()),
+                        frames_minus_raw=interval[0],
+                        lo=interval[1],
+                        hi=interval[2],
+                        median=float(np.median(gap)),
+                        loo_low=float(restart.min()),
+                        loo_high=float(restart.max()),
+                        high_uid=s.ids[j, k],
+                        high_n=int(s("n", "native")[i, j, k]),
+                        high=float(gap.max()),
+                        high_first_raw=float(s("first_kl", "raw")[i, j, k]),
+                        high_first_frame=float(s("first_kl", "frame")[i, j, k]),
+                    )
+                )
+    return profiles

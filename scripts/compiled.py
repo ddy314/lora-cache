@@ -3,6 +3,7 @@
 import argparse
 import gc
 import hashlib
+import json
 import tempfile
 from pathlib import Path
 from time import perf_counter
@@ -112,12 +113,27 @@ def run(a, dest):
     model = load(path, {k: path.parent / k for k in roles}, a.device, dtype)
     tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
     report = {"args": vars(a), "backbone": a.model, "dtype": str(dtype), "experts": {}}
+    source = a.model
+    allocation = None
+    if getattr(a, "compact", False):
+        source = a.model + "-select64"
+        allocation = json.loads((Path("results") / a.model / "compression.json").read_text())["experts"]
     for name in roles:
         t0 = perf_counter()
         folder = dest / name
         ranks = compile_adapter(
-            model, name, Path("tmp/frames") / a.model / (name + ".safetensors"), folder
+            model,
+            name,
+            Path("tmp/frames") / source / (name + ".safetensors"),
+            folder,
+            rank=8 if allocation is None else allocation[name]["cases"]["select64"]["ranks"],
         )
+        if allocation is not None:
+            plan = allocation[name]["cases"]["select64"]
+            assert max(ranks.values()) <= 64
+            for i, (v, o) in enumerate(zip(plan["v"], plan["o"], strict=True)):
+                for key, n in (("v", v), ("o", o)):
+                    assert ranks[f"model.layers.{i}.self_attn.{key}_proj"] == n
         report["experts"][name] = dict(
             ranks=sorted(set(ranks.values())),
             seconds=perf_counter() - t0,
@@ -131,7 +147,7 @@ def run(a, dest):
     for i, row in enumerate(ids):
         order = [roles[(j + i) % 3] for j in range(len(sizes))]
         units.append((row[None, :].split(sizes, dim=1), order))
-    reference = [hooked(model, a.model, blocks, order) for blocks, order in units]
+    reference = [hooked(model, source, blocks, order) for blocks, order in units]
     del model
     gc.collect()
     if a.device == "cuda":
@@ -143,7 +159,7 @@ def run(a, dest):
     report["prefix_unchanged"] = True
     report["comparison"] = diff(torch.cat(reference), torch.cat(outcomes))
     print("Unmodified PEFT relative to explicit frame hooks", report["comparison"])
-    emit(Path(a.model) / "compiled.json", report)
+    emit(Path(a.model) / ("compiled64.json" if allocation is not None else "compiled.json"), report)
 
 
 if __name__ == "__main__":
@@ -154,9 +170,13 @@ if __name__ == "__main__":
     )
     p.add_argument("--count", type=int, default=8, choices=range(1, 9))
     p.add_argument("--save", action="store_true", help="Keep the compiled adapters under tmp/compiled")
+    p.add_argument("--compact", action="store_true", default=argparse.SUPPRESS)
     a = p.parse_args()
     if a.save:
-        run(a, Path("tmp/compiled") / a.model)
+        run(
+            a,
+            Path("tmp/compiled") / (a.model + "-select64" if getattr(a, "compact", False) else a.model),
+        )
     else:
         with tempfile.TemporaryDirectory() as folder:
             run(a, Path(folder))

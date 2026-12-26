@@ -83,3 +83,47 @@ def test_reload_and_switch_without_hooks(family, tmp_path):
             for l, r in zip(cache.layers, s.cache.layers, strict=True):
                 for a, b in [(l.keys, r.keys), (l.values, r.values)]:
                     torch.testing.assert_close(a[:, :, :n], b[:, :, :n], atol=4e-5, rtol=5e-5)
+
+
+@pytest.mark.filterwarnings("ignore:.*lora_bias.*(base layer|has no bias).*")
+@pytest.mark.parametrize("family", ["llama", "qwen3"])
+@pytest.mark.parametrize("ceiling", [2, 4, 9])
+def test_variable_rank_budget_export(family, ceiling, tmp_path):
+    from value_frames import Block, calibrate_budgeted
+
+    model = model_pair(family)
+    blocks = [Block(torch.randint(0, 90, (1, 22)), 10)]
+    result = calibrate_budgeted(model, "first", blocks, ceiling=ceiling, max_head_rank=4)
+    assert result.ranks.shape == (3, 2)
+    sizes = compile_adapter(model, "first", result.values, tmp_path / "budget", rank=result.ranks)
+    assert max(sizes.values()) <= ceiling
+    for i, r in enumerate(result.ranks.sum(-1).tolist()):
+        for k, extra in [("v", r), ("o", 2 * r)]:
+            assert sizes[f"model.layers.{i}.self_attn.{k}_proj"] == 2 + extra
+    if ceiling == 4:
+        assert torch.all(result.ranks.max(-1).values == 1)
+        with pytest.raises(ValueError, match="rank"):
+            compile_adapter(
+                model, "first", result.values, tmp_path / "bad", rank=torch.zeros_like(result.ranks)
+            )
+    with Session(model, 32) as s:
+        s.admit("first", result.values)
+        s.append(blocks[0].ids[:, :12])
+        expected = s.append(blocks[0].ids[:, 12:], "first")
+    ready = peft.PeftModel.from_pretrained(tiny(family), tmp_path / "budget").eval()
+    cache = StaticCache(config=ready.config, max_cache_len=32)
+    with torch.inference_mode():
+        with ready.disable_adapter():
+            ready(
+                input_ids=blocks[0].ids[:, :12],
+                use_cache=True,
+                past_key_values=cache,
+                cache_position=torch.arange(12),
+            )
+        y = ready(
+            input_ids=blocks[0].ids[:, 12:],
+            use_cache=True,
+            past_key_values=cache,
+            cache_position=torch.arange(12, 22),
+        ).logits
+        torch.testing.assert_close(y[:, -1], expected, atol=5e-5, rtol=5e-5)

@@ -140,7 +140,22 @@ def measure(x, lens, cue, gold, d, r, w, bank, group):
 @torch.inference_mode()
 def run(a):
     d = Decoder(a.model, experts(a.model))
-    if a.ordered:
+    folder = "ordered" if a.ordered else "intervene"
+    if getattr(a, "budgeted", False):
+        from scripts.compress import VARIANTS as limited
+        from value_frames import Values
+
+        folder = "limited"
+        VARIANTS[:] = ["native", "raw", "frame", *limited]
+        bank = bank_for(d, ["frame"], exported=True)
+        for label in limited:
+            bank[label] = {
+                k: Values.load(Path("tmp/frames") / (a.model + "-" + label) / (k + ".safetensors")).to(
+                    d.device
+                )
+                for k in experts(a.model)
+            }
+    elif a.ordered:
         VARIANTS[:] = ["native", "raw", "frame", "matched", "pair8", "pairD", "ridgeKV"]
         bank = bank_for(d, VARIANTS)
     else:
@@ -150,7 +165,7 @@ def run(a):
         reader, writers = pairs(a.model, task)
         selected = select(d.tok, task, "common", a.count)
         groups = list(group_by_length(selected, writers, cue, a.token_budget, a.max_batch))
-        path = Path(a.model) / ("ordered" if a.ordered else "intervene") / f"{task}.json"
+        path = Path(a.model) / folder / f"{task}.json"
         completed = []
         if (Path("results") / path).is_file():
             cache = json.loads((Path("results") / path).read_text())
@@ -203,5 +218,7 @@ if __name__ == "__main__":
     p.add_argument("--group", type=int, default=4)
     p.add_argument("--token-budget", type=int, default=4600)
     p.add_argument("--max-batch", type=int, default=12)
-    p.add_argument("--ordered", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--ordered", action="store_true")
+    mode.add_argument("--budgeted", action="store_true", default=argparse.SUPPRESS)
     run(p.parse_args())

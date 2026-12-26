@@ -54,8 +54,7 @@ class Values:
         return cls.create(z["mat"], z["bias"])
 
 
-def fit(mom, rank=8, lam=0.05, cap=0.65, center=True, kind="rrr"):
-    """Fit Y = X + X D + b with optional reduced rank and a safe inverse."""
+def _whiten(mom, lam, center):
     sx, sy, xx, xy, yy = (mom[k].double() for k in ("x", "y", "xx", "xy", "yy"))
     if center:
         xx = xx - sx.mT @ sx
@@ -66,6 +65,12 @@ def fit(mom, rank=8, lam=0.05, cap=0.65, center=True, kind="rrr"):
     l = torch.linalg.cholesky(xx + reg * eye)
     c = torch.linalg.solve_triangular(l, xy - xx, upper=False)
     u, s, v = torch.linalg.svd(c, full_matrices=False)
+    return sx, sy, eye, reg, xx, xy, l, c, u, s, v
+
+
+def fit(mom, rank=8, lam=0.05, cap=0.65, center=True, kind="rrr"):
+    """Fit Y = X + X D + b with optional reduced rank and a safe inverse."""
+    sx, sy, eye, reg, xx, xy, l, c, u, s, v = _whiten(mom, lam, center)
     if kind == "naive":
         u, _, _ = torch.linalg.svd(
             torch.linalg.solve_triangular(l.mT, c, upper=True), full_matrices=False

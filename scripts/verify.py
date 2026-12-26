@@ -199,7 +199,7 @@ def studies(m, root):
         reader = names[t]
         writers = [n for n in names if n != reader]
         merged = {}
-        for tag in ["ordered", "intervene"]:
+        for tag in ["ordered", "intervene", "limited"]:
             sub = data[tag][task]
             assert sub["args"]["probes"] == 16 and sub["args"]["count"] == 128
             assert len(sub["rows"]) == 128
@@ -273,6 +273,7 @@ def studies(m, root):
         assert 4096 <= x["tokens"] < 16384 and x["question"] > 0
         assert x["methods"]["native"]["same"] and x["methods"]["native"]["kl"] == 0
         assert set(x["methods"]) == set(BASIC)
+    check_allocation(m, data)
     check_compilation(m, data)
     timing = data["time"]
     assert set(map(int, timing)) == set(LENGTHS)
@@ -286,6 +287,57 @@ def studies(m, root):
         assert r["cache_bytes"] == L * h * d * int(k) * 4 and r["map_bytes"] == 4 * L * h * d * (
             2 * d + 1
         )
+
+
+def check_allocation(m, data):
+    """Exhaust the finite rank menus without using the fitter or its dynamic program."""
+    assert m in AUX
+    layers, heads, groups, _ = LAYOUTS[m]
+    original = data["width"]["ranks"][0]
+    z = data["compression"]
+    assert z["backbone"] == m and z["rank"] == original and z["groups"] == groups
+    assert z["ceilings"] == [32, 64, 128] and set(z["experts"]) == set(roles(m))
+    grid = np.indices((9,) * heads).reshape(heads, -1).T
+    files = {item["name"]: item["digest"] for item in data["frames"]}
+    short = data["compiled64"]
+    full = data["compiled"]
+    for name, x in z["experts"].items():
+        assert x["reference"] == files[name]
+        menu = np.array(x["menu"])
+        assert menu.shape == (layers, heads, 9) and np.isfinite(menu).all()
+        assert (menu >= 0).all() and (menu[..., 0] == 0).all()
+        for ceiling in z["ceilings"]:
+            slots = min((ceiling - original) // groups, ceiling - original)
+            possible = grid[grid.sum(-1) <= slots]
+            best = menu[:, np.arange(heads), possible].sum(-1).max(-1)
+            for rule in ("select", "even"):
+                c = x["cases"][rule + str(ceiling)]
+                r = np.array(c["ranks"])
+                assert c["directions"] == slots and c["ceiling"] == ceiling
+                assert r.shape == (layers, heads) and np.isin(r, np.arange(9)).all()
+                assert (r.sum(-1) <= slots).all() and len(bytes.fromhex(c["digest"])) == 32
+                assert np.array_equal(original + r.sum(-1), c["v"])
+                assert np.array_equal(original + groups * r.sum(-1), c["o"])
+                value = np.take_along_axis(menu, r[..., None], axis=2).sum((1, 2))
+                assert np.isclose(value.sum(), c["gain"], atol=1e-10)
+                if rule == "select":
+                    np.testing.assert_allclose(value, best, atol=1e-10, rtol=1e-10)
+                else:
+                    q, t = divmod(min(slots, 8 * heads), heads)
+                    positions = (np.arange(heads) - np.arange(layers)[:, None]) % heads
+                    assert np.array_equal(r, q + (positions < t))
+            if name in short["experts"] and ceiling == 64:
+                c = x["cases"]["select64"]
+                f = short["experts"][name]
+                assert f["ranks"] == sorted(set([original, *c["v"], *c["o"]]))
+                assert max(f["ranks"]) <= 64 and 0 < f["bytes"] < full["experts"][name]["bytes"]
+    assert short["args"]["compact"] and short["prefix_unchanged"]
+    assert short["sites"] == 64 and set(short["experts"]) == set(full["experts"])
+    assert all(short[k] == full[k] for k in ("sizes", "dtype", "input_sha256", "backbone"))
+    assert all(np.isfinite(x) and x >= 0 for x in short["comparison"].values())
+    assert 0 <= short["comparison"]["tv"] <= 1 and 0 <= short["comparison"]["flip"] <= 1
+    if m == "q05":
+        assert short["comparison"]["tv"] < 1.0e-5
 
 
 def check_compilation(m, data):
@@ -318,10 +370,22 @@ def check_compilation(m, data):
     doc = min(data["document"], key=lambda x: abs(x["tokens"] - 8192))
     assert doc["uid"] == latency["uid"] and doc["document"] == latency["document"]
     assert doc["tokens"] == latency["n"] and doc["question"] == latency["question"]
-    methods = {"replay", "raw", "hooks", "compiled"}
-    for doc, trial in zip(data["document"], data["peft-documents"], strict=True):
+    verify_documents(data, "peft-documents", "hooks")
+    verify_documents(data, "peft-budget", "compact")
+    for row in latency["replicates"]:
+        assert set(row) == {"replay", "raw", "hooks", "compiled"}
+        for v in row.values():
+            assert min(v.values()) > 0 and set(v) == {"write", "first", "remaining", "total"}
+            assert np.isclose(v["total"], v["write"] + v["first"] + v["remaining"])
+
+
+def verify_documents(data, filename, feature):
+    methods = {"replay", "raw", feature, "compiled"}
+    for doc, trial in zip(data["document"], data[filename], strict=True):
         assert all(doc[key] == trial[key] for key in ("uid", "document", "tokens", "question"))
-        assert trial["switch_prefix_verified"]
+        assert trial["switch_prefix_verified"] and trial["args"].get("compact", False) == (
+            feature == "compact"
+        )
         assert trial["args"]["device"] == "cuda" and trial["args"]["steps"] == 16
         assert trial["args"]["chunk"] == 2048 and trial["args"]["truncate"] is None
         assert trial["writer"] == "tool" and trial["reader"] == "rag"
@@ -338,11 +402,6 @@ def check_compilation(m, data):
             assert min(v.values()) > 0 and np.isclose(
                 v["total"], v["write"] + v["first"] + v["remaining"]
             )
-    for row in latency["replicates"]:
-        assert set(row) == {"replay", "raw", "hooks", "compiled"}
-        for v in row.values():
-            assert min(v.values()) > 0 and set(v) == {"write", "first", "remaining", "total"}
-            assert np.isclose(v["total"], v["write"] + v["first"] + v["remaining"])
 
 
 def verify(root=EVIDENCE):

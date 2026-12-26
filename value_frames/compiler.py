@@ -32,7 +32,26 @@ def fold_factors(wv, bv, wo, mat, bias, groups, rank):
     residual B @ A with multiplier one, added to that adapter.
     """
     h, d, _ = mat.shape
-    u, v, left = factors(mat, rank)
+    if type(rank) is int:
+        ranks = [rank] * h
+    else:
+        ranks = rank.tolist() if isinstance(rank, torch.Tensor) else rank
+    if (
+        not isinstance(ranks, (tuple, list))
+        or len(ranks) != h
+        or not all(type(r) is int and 0 <= r <= d for r in ranks)
+    ):
+        raise ValueError("Expected one rank in [0, d] for each KV head")
+    k = max(1, max(ranks))
+    u, v, left = factors(mat, k)
+    if min(ranks) < k:
+        mask = torch.arange(k, device=mat.device) < torch.tensor(ranks, device=mat.device)[:, None]
+        if ((~mask) * u.double().square().sum(-2)).amax() > 2e-5:
+            raise ValueError("The supplied head ranks lose frame information")
+        # Leave the tensor operations batched. Only live directions reach the checkpoint.
+        u = u * mask[:, None, :]
+        v = v * mask[..., None]
+        left = left * mask[:, None, :]
     if bv is None:
         bv = wv.new_zeros(h * d)
     # inv(M)^T Wv - Wv = V^T L^T Wv for each KV head.
@@ -44,6 +63,11 @@ def fold_factors(wv, bv, wo, mat, bias, groups, rank):
     ao = torch.block_diag(*u.mT.repeat_interleave(groups, 0).unbind(0))
     bo = torch.einsum("ahgd,hkd->ahgk", wo.reshape(-1, h, groups, d), v).flatten(1)
     co = wo @ bias.expand(-1, groups, -1).reshape(-1)
+    if min(ranks) < k:
+        keep_v = mask.flatten()
+        keep_o = mask.repeat_interleave(groups, 0).flatten()
+        av, bv_extra = av[keep_v], bv_extra[:, keep_v]
+        ao, bo = ao[keep_o], bo[:, keep_o]
     return (av, bv_extra, cv), (ao, bo, co)
 
 
@@ -70,6 +94,7 @@ def compile_adapter(model, adapter, frame, destination, *, rank=8, dtype=None):
 
     This representation uses PEFT's lora_bias and rank_pattern. Use the result
     with set_adapter and an unmodified cache. Do not also apply Session hooks.
+    rank accepts a common head rank or an integer [layers, KV heads] allocation.
     """
     from peft import LoraConfig
 
@@ -106,6 +131,16 @@ def compile_adapter(model, adapter, frame, destination, *, rank=8, dtype=None):
         dtype = root.get_input_embeddings().weight.dtype
     if dtype not in (torch.float32, torch.bfloat16, torch.float16):
         raise ValueError("Choose a supported floating point output dtype")
+    if type(rank) is int:
+        ranks_by_layer = [rank] * len(root.model.layers)
+    else:
+        ranks_by_layer = rank.tolist() if isinstance(rank, torch.Tensor) else rank
+        if not isinstance(ranks_by_layer, (tuple, list)) or len(ranks_by_layer) != len(
+            root.model.layers
+        ):
+            raise ValueError("Expected one rank allocation per layer")
+        if not all(isinstance(layer, (tuple, list)) for layer in ranks_by_layer):
+            raise ValueError("The allocation must list ranks by layer and head")
     work = torch.float32
     frame = frame.to(device, work)
     target = Path(destination)
@@ -117,6 +152,8 @@ def compile_adapter(model, adapter, frame, destination, *, rank=8, dtype=None):
 
     def add(module, a, b, bias):
         key = names[module]
+        if a.shape[0] == 0:  # PEFT requires a positive rank even for a pure bias change.
+            a, b = a.new_zeros((1, a.shape[1])), b.new_zeros((b.shape[0], 1))
         sizes[key] = a.shape[0]
         for suffix, x in [("lora_A.weight", a), ("lora_B.weight", b), ("lora_B.bias", bias)]:
             state[f"base_model.model.{key}.{suffix}"] = (
@@ -135,7 +172,7 @@ def compile_adapter(model, adapter, frame, destination, *, rank=8, dtype=None):
             frame.mat[i],
             frame.bias[i],
             groups,
-            rank,
+            ranks_by_layer[i],
         )
         for mod, a, b, (first, second, c) in zip((v, o), (av, ao), (bv, bo), extras, strict=True):
             add(mod, torch.cat((a, first)), torch.cat((b, second), dim=1), c)
