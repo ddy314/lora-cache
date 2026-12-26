@@ -19,6 +19,7 @@ TOP = (
     "README.md",
     "README.zh-CN.md",
     "CITATION.cff",
+    "examples/handoff.ipynb",
     "Makefile",
     "requirements.txt",
     "requirements-models.txt",

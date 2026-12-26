@@ -25,12 +25,14 @@ This is a short functional test. It uses 16 training steps of four examples per 
 
 ## Try it in Colab
 
-Paste the following into one code cell of a fresh [Colab notebook](https://colab.research.google.com/). Choose an L4 or another bfloat16 GPU. The example uses the runtime's PyTorch installation and a local copy of the model libraries. It does not mount Drive.
+[Open the tutorial in Colab](https://colab.research.google.com/github/ddy314/lora-cache/blob/v0.1.0/examples/handoff.ipynb). The [notebook](../examples/handoff.ipynb) reconstructs the paired result on a CPU. To run inference, select a GPU runtime and set the first cell to `small` or `public-7b`. The latter lets you edit the notice and question in a separate cell.
+
+For the small example alone, paste the following into one code cell of a fresh [Colab notebook](https://colab.research.google.com/). Choose an L4 or another bfloat16 GPU. The example uses the runtime's PyTorch installation and a local copy of the model libraries. It does not mount Drive.
 
 ```bash
 %%bash
 set -euo pipefail
-git clone --depth 1 https://github.com/ddy314/lora-cache.git
+git clone --depth 1 --branch v0.1.0 https://github.com/ddy314/lora-cache.git
 cd lora-cache
 python -m pip install -q --no-deps --target .demo-libs \
     transformers==4.57.6 tokenizers==0.22.2 huggingface-hub==0.36.2 \

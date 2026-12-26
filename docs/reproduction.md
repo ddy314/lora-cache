@@ -4,6 +4,7 @@ Choose a starting point according to the question you want to check.
 
 | Question | Inputs | Entry point |
 | --- | --- | --- |
+| Can I inspect the main comparison one step at a time? | Python, PyArrow, NumPy and Matplotlib | [Jupyter tutorial](../examples/handoff.ipynb) |
 | Does the shared read give the same vector as translating every row? | NumPy | `make demo` |
 | Can I reconstruct the reported estimates, intervals and plots? | This repository, CPU | `make reproduce` |
 | Does a compiled adapter work in standard PEFT? | Public 0.5B backbone and two training sets | [PEFT guide](using-peft.md) |

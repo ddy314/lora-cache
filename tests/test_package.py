@@ -39,3 +39,26 @@ def test_rebuild(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         package.bundle("test", {"SHA256SUMS": b"test"})
     assert package.sha((tmp_path / "test.zip").read_bytes()) == first
+
+
+def test_tutorial_starts_without_a_model_or_secrets():
+    import ast
+    import json
+
+    name = "examples/handoff.ipynb"
+    assert name in package.TOP
+    tutorial = json.loads((package.ROOT / name).read_text(encoding="utf8"))
+    cells = {block["id"]: block for block in tutorial["cells"]}
+    assert len(cells) == len(tutorial["cells"])
+    assert 'mode = "records"' in cells["mode"]["source"][0]
+    for block in cells.values():
+        if block["cell_type"] != "code":
+            continue
+        ast.parse("".join(block["source"]))
+        for output in block["outputs"]:
+            if output["output_type"] == "display_data":
+                assert block["id"] == "chart" and "image/png" in output["data"]
+            else:
+                assert output["output_type"] == "stream" and output["name"] == "stdout"
+                assert block["id"] in ("read-records", "compute", "sample", "verify")
+    assert not cells["models"]["outputs"]
