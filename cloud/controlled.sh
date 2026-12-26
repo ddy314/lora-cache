@@ -2,6 +2,7 @@
 set -euo pipefail
 model="$1"
 shift
+python scripts/frozen.py "$model" --before-fit
 for expert in sql qa tool; do
   budget=768
   if [ "$expert" = tool ]; then budget=2048; fi

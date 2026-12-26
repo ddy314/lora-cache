@@ -49,6 +49,10 @@ def prepare(tok, task, seed, count, limit):
 
 
 def run(a):
+    name = a.name or f"{a.model}-{a.task}"
+    save = Path("tmp/models") / name
+    if (save / "adapter_model.safetensors").exists() or (save / "adapter_config.json").exists():
+        raise FileExistsError(f"Use a fresh directory or choose another --name for {save}")
     torch.manual_seed(a.seed)
     path = Path("tmp/models") / a.model
     tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
@@ -126,8 +130,6 @@ def run(a):
                 torch.cuda.max_memory_allocated(),
                 flush=True,
             )
-    name = a.name or f"{a.model}-{a.task}"
-    save = path.parent / name
     save.mkdir(exist_ok=True, parents=True)
     state = {
         f"base_model.model.{n}.lora_{k}.weight": val.detach().cpu()

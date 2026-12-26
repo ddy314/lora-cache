@@ -6,6 +6,7 @@ case "$model" in
     q05|q4|sm17|q7) ;;
     *) echo "Choose q05, sm17, q4 or q7" >&2; exit 2 ;;
 esac
+python scripts/frozen.py "$model" --before-fit
 python scripts/fetch.py "$model" squad boolq hermes spider spidersrc hotpot db bfcl
 if [[ "$model" = q05 || "$model" = q7 ]]; then
     python scripts/fetch.py bfturn coqa longbench
