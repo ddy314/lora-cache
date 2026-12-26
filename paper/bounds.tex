@@ -108,7 +108,8 @@ To continue from the intermediate read to the live read, assume bounds
 $Q,K$ on the norms of the queries and keys encountered. Let $L_Q,L_K,L_V$
 bound the Lipschitz constants of the normalized projections, including
 rotations where applicable. Let $D'$ bound the diameter of intermediate
-values and $R$ the largest operator norm of a relative value map.
+values and $R$ the largest operator norm of the linear parts
+of the relative maps.
 For the inverse safeguard in Section~\ref{sec:fit},
 $R\le(1+\rho)/(1-\rho)$. The absolute change in any scaled logit is at
 most $u'=(K L_Q+Q L_K)E_\ell/\sqrt{d}$. The value changes are at most
@@ -118,8 +119,7 @@ an additional error at most $A_{\ell,h} E_\ell$, where
  A_{\ell,h}=R L_V+
      D'\frac{K L_Q+Q L_K}{2\sqrt d}.
 \]
-Here we used $\tanh x\le x$. These are bounds along the specified
-runs, and may be replaced by uniform bounds over a domain.
+Here we used $\tanh x\le x$. It suffices to bound the quantities encountered along the two runs.
 
 Let $L_O$ bound the output projection and let $L_P$ be a Lipschitz
 bound for the remainder of that block after the attention residual,

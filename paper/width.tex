@@ -1,0 +1,144 @@
+\section{What fits in one attention read?}
+\label{sec:width}
+
+There are two reasons to ask about width. First, why restrict the
+translation to an affine map when a nonlinear decoder might be more
+expressive? Second, why should an approximation be necessary at all
+when each expert has a low-rank update?
+
+\lead{The interface.}
+Let $x$ denote a possible history row, including any context and producer
+information available at write time. Reader $j$ wants a vector $f_j(x)$.
+For example, $f_j(x)$ may be the value the reader would have produced
+on replay. For now, hold attention weights fixed to separate value
+compatibility from key drift. An encoder stores one vector $e(x)\in\R^D$.
+Reader $j$ gets one weighted sum and applies an arbitrary decoder $g_j$.
+Exactness means
+\begin{equation}
+ g_j\!\left(\sum_i p_i e(x_i)\right)
+          =\sum_i p_i f_j(x_i)
+ \label{eq:interface}
+\end{equation}
+for every finite list and every probability vector $p$. This is a
+worst-case interface guarantee. Real queries can use a smaller set of
+weights. Appendix~\ref{app:exact} gives a result for dot-product keys. For
+continuous encoders on an open input set even one fixed attention
+pattern can suffice (Appendix~\ref{app:finite}).
+
+\begin{theorem}[Minimum shared width]
+\label{thm:width}
+Stack the requested values as $F(x)=(f_1(x),\ldots,f_s(x))$.
+The smallest $D$ satisfying \eqref{eq:interface} is
+\[
+              \dim\aff\{F(x):x\in\mathcal X\}.
+\]
+Every exact decoder is affine on the convex hull of the stored rows.
+\end{theorem}
+
+\begin{proof}
+Two convex combinations with the same code must give the same
+combination of $F$. Split any affine dependence among the codes into
+its positive and negative parts and normalize. This gives two such
+combinations, so the dependence holds among the requested rows as
+well. The map $e(x)\mapsto F(x)$ therefore extends affinely, and
+\eqref{eq:interface} fixes the decoder on the whole convex hull.
+Conversely, coordinates of $F$ in its affine hull suffice.
+\end{proof}
+
+The converse is a representation statement. Computing the complete
+tuple $F$ at write time could itself require replay. The lower bound
+allows even that information. For a finite table of $n$ rows, let $F_c$
+be its column-centered matrix. If the worst Euclidean error of any reader
+on any mixture is $\eps$, then
+\begin{equation}
+       \eps\ \ge\ {\sigma_{D+1}(F_c)}/{\sqrt{ns}} .
+ \label{eq:lower}
+\end{equation}
+Thus an approximate nonlinear decoder also faces an obstruction
+(Appendix~\ref{app:exact}).
+
+\lead{Why frames.}
+Suppose $x=(a,v)$ and the target for reader $j$ is $S_{aj}(v)$,
+with $S_{aa}(v)=v$ and a full-dimensional set of native values for
+each $a$. At $D=d$, Theorem~\ref{thm:width} forces each decoder to
+be an invertible affine map, because its range contains its own native
+values. Writing it as $T_a$ forces the encoder of $(a,v)$ to be
+$T_a^{-1}(v)$. Consequently \eqref{eq:read} describes \emph{all}
+exact width-$d$ solutions of this transfer problem, up to a common
+affine change of coordinates.
+
+\subsection{Why the LoRA spectrum does not decide width}
+
+Take a common row input $x$ with full affine span. Let the desired
+projections be $xW$ and $x(W+\Delta_i)$ for $m$ adapters. The width is
+the rank of $[W\ \Delta_1\ \cdots\ \Delta_m]$. If $W$ has $d$ independent
+columns and each update has rank $r$, this rank lies between $d$ and
+$d+mr$. What matters is the joint span left after the base directions
+are removed.
+
+\begin{theorem}[Identical spectra, maximal width gap]
+\label{thm:spectra}
+For $m\ge 3$ and $d\ge r=2^{m-1}$, two banks of $m$ rank-$r$ updates
+to the same $W$ can have the following properties simultaneously.
+For \emph{all} real coefficients $a,c_1,\ldots,c_m$ the two matrices
+\[
+                aW+\sum_{i=1}^m c_i\Delta_i
+\]
+have the same right Gram matrix, hence the same singular values.
+The minimum shared widths including the base are $d$ and $d+mr$.
+The spectral identity can hold at every step of simultaneous gradient
+descent from a zero factor.
+\end{theorem}
+
+\begin{proof}[Construction]
+Let $W,E_1,\dots,E_m$ be consecutive column blocks of the identity
+of widths $d,r,\dots,r$. Let $V$ select the first $r$ columns of $I_d$.
+Take skew orthogonal $Q_i$ with
+$Q_i^\top Q_j+Q_j^\top Q_i=0$ for $i\ne j$. For any $\gamma>0$, set
+\begin{align*}
+  \Delta_i^{\rm in}&=\gamma W V Q_i V^\top,\\
+  \Delta_i^{\rm out}&=\gamma E_i V^\top .
+\end{align*}
+In the first bank all cross terms cancel by skew symmetry. In the
+second they vanish by orthogonality. Both Gram matrices are
+$a^2 I_d+\gamma^2\|c\|_2^2 VV^\top$.
+The first bank stays entirely within the base column space. The second
+adds $r$ independent directions per expert. Theorem~\ref{thm:width}
+gives the widths. Appendix~\ref{app:spectra} constructs the $Q_i$ and
+proves the training statement.
+\end{proof}
+
+The first bank admits exact frames with
+$M_i=I+\gamma VQ_iV^\top$. In the other bank a reader needs
+information the base projection discarded. For $m=4$, $r=8$, $d=64$,
+the two widths are 64 and 96. Even a complete spectral description
+of every mixture of the adapted projections misses this distinction.
+With the same input factor and a zero output factor in every adapter,
+a variant of this example gives identical updates at the first step
+and widths 64 and 96 at \emph{every} step thereafter.
+
+How large can the ambiguity be for arbitrary adapter ranks?
+Let $R$ be their sum. For $d\ge R$, the largest possible width gap
+under equality of all mixture spectra is $R$ if all ranks are even
+and $R-1$ otherwise, assuming at least $d+R$ input dimensions.
+Appendix~\ref{app:parity} proves sharpness by a determinant argument
+and a construction in which all odd ranks can share a single
+extra coordinate.
+
+\lead{Measuring the missing directions.}
+On a table of real activations, let $X$ contain the centered base values
+and $Y$ the concatenated, centered expert values, one row per token.
+Assume $\rank X=d$. Give each reader an affine decoder and require
+exact recovery of the base. At width $d+b$ the least squared
+error on these rows, summed over all experts, is
+\begin{equation}
+       \sum_{i>b}\sigma_i^2\big((I-\Pi_X)Y\big),
+       \label{eq:table}
+\end{equation}
+where $\Pi_X$ projects onto the columns of $X$. Indeed, a centered
+code must contain these columns in its span. The best $b$ remaining
+directions are the leading left singular vectors of the residual.
+This calculation gives the encoder access to every expert's replay
+and fits the same rows it evaluates. We use it to measure the
+limits of representing individual values. The next section considers
+the smaller set of combinations that queries actually read.

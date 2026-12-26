@@ -1,0 +1,138 @@
+\section{Implementing the shared cache}
+\label{app:implementation}
+
+\subsection{Order of operations}
+
+A live session owns a KV tensor, a position counter and a table of
+available adapters. An adapter entry holds the LoRA weights,
+$M,b,M^{-1}$ for each head and the ordinary model configuration.
+There is no writer log. For a block of new tokens, the same expert
+handles every layer. At layer $\ell$ the implementation performs the
+following steps.
+
+\begin{enumerate}
+\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item Compute the expert's normalized inputs, queries, keys and values
+as usual, including any query or key normalization and rotary positions.
+\item Store the new keys and the values from \eqref{eq:write} at the
+current positions. The old prefix is read-only.
+\item Run causal attention over the shared tensor. For each query head,
+apply the corresponding KV head's affine map to the result.
+\item Concatenate query heads and apply the expert's output projection,
+residuals and feed-forward sublayer.
+\end{enumerate}
+
+A block that starts an empty cache can attend to its native values
+directly and encode them only for storage. This saves a conversion
+and leaves the first writer's hidden states unchanged in floating point.
+We use this optimization in the reference decoder. Our second
+implementation uses hooks on the value and output projections of
+a standard PEFT model with a Transformers static cache. It applies
+the coordinate change to the first block as well. It permits an adapter
+to be loaded after a prefix is already in memory. The hooks are scoped to
+a single session with exclusive access to the model.
+
+\lead{Parallel evaluation.}
+For paired single-switch experiments we retain a native writer prefix
+as a common source for every treatment. We encode the value rows once
+per treatment before the receiver starts. This gives the same inputs as
+the empty-cache optimization, and avoids making a fresh writer pass per
+treatment. During generation each treatment has its own ordinary cache.
+Only the controlled diagnostic forks described below rewind a suffix.
+The interactive runs and the timed writer use live writes.
+
+\subsection{Folding the maps into weights}
+
+Consider one KV head and its group of query heads. In row notation let
+$W_V,c_V$ be the native value projection and bias including the
+adapter. Let $W_{O,g}$ be the block of rows of the output projection
+for query head $g$. The folded weights are
+\begin{align*}
+ W_V'&=W_VM^{-1},  & c_V'&=(c_V-b)M^{-1},\\
+ W_{O,g}'&=M W_{O,g}. &&
+\end{align*}
+Add $\sum_g b W_{O,g}$ to the output bias, summing contributions from
+all KV groups. A missing native bias is zero. Direct substitution
+recovers \eqref{eq:read}. The output shift also works for a single
+visible token, since its attention mass is one. An empty or unnormalized
+row would require separate handling.
+
+The dense compiler materializes only the value and output projections.
+Both its timing control and the folded version include the corresponding
+LoRA updates in those weights. This removes the explicit maps from the
+inference path at the price of private projection matrices per resident
+expert. In a memory-limited bank the explicit version can keep the
+low-rank adapters separate. If $D=AB$ with $A\in\R^{d\times k}$ and
+$B\in\R^{k\times d}$, the identity
+\[
+ (I+AB)^{-1}=I-A(I+BA)^{-1}B
+\]
+also gives a factored implementation in both directions. Our timings
+use dense per-head maps for the explicit version.
+
+\subsection{Compiling to a standard LoRA adapter}
+\label{app:compile}
+
+An alternative to duplicating two dense projections is to enlarge
+the adapter's own ranks. This also avoids a custom inference kernel.
+
+\begin{prop}[Rank cost of compilation]
+Let the original value and output updates have ranks at most
+$r_V,r_O$. With $h$ KV heads, $g$ query heads per KV head and
+$\rank(M-I)\le k$ for every head, the folded projections differ
+from the frozen weights by ranks at most
+\[
+               r_V+hk,\qquad r_O+ghk,
+\]
+respectively. Two bias vectors suffice for the affine terms.
+\end{prop}
+
+\begin{proof}
+Use the row convention above. Write $P$ for the block diagonal
+matrix of the $h$ inverses and $Q$ for the block diagonal matrix
+of all $gh$ forward maps in query-head order. The two folded
+updates can be written
+\begin{align*}
+ W_V'-W_{V,0}&=(W_V-W_{V,0})+W_V(P-I),\\
+ W_O'-W_{O,0}&=(W_O-W_{O,0})+(Q-I)W_O .
+\end{align*}
+Each block of $P-I$ has rank at most $k$ by
+$M^{-1}-I=-M^{-1}(M-I)$. Each block of $Q-I$ has the same rank
+bound. Rank subadditivity proves the claim. Concatenating factors
+of the two summands in each line constructs the updated LoRA.
+\end{proof}
+
+Our compiler emits per-module ranks with unit multiplier, and places
+the bias differences on the second factor of the LoRA path. This
+requires a backend that supports adapter biases and variable ranks.
+The output is used unmerged, since an ordinary bias-free backbone
+layer may have nowhere to store a merged bias. The base is unchanged.
+An unmodified PEFT runtime can then switch among the compiled
+adapters with the usual adapter selector. All adapters writing the
+shared cache must agree on the common coordinates. Applying the hooks
+again would count the transformation twice.
+
+\input{compact}
+
+\subsection{Space, work and precision}
+\label{app:space}
+
+For $L$ layers, $h$ KV heads, width $d$ and $n$ positions, an ordinary
+bfloat16 KV cache takes $4Lhdn$ bytes per sequence. The explicit FP32
+representation of one expert needs $4Lh(2d^2+d)$ additional bytes for
+the forward matrix, inverse and bias across all sessions. A change of
+expert replaces a reference to the active entry. The interface reads
+no stored row for that operation. The next attention call still touches
+the visible keys and values. With $g$ query heads per KV head the
+additional dense matrix work is proportional to $Lh(1+g)d^2$ per
+new token. Expert fitting and adapter loading are outside this cost.
+
+Model projections, attention and KV storage use bfloat16. The reference
+decoder evaluates frame operations in FP32 and casts their outputs back
+to bfloat16. We accumulate calibration moments and compute inverses in
+FP64. The rank cap applies before casting the fitted matrices to FP32.
+The real-arithmetic equalities in Section~\ref{sec:coordinates} need
+not hold bit for bit in this implementation. In particular, one
+slightly different logit can change a greedy path. We report the size
+of this effect using a self-handoff and an independent implementation
+check in Appendix~\ref{app:checks}.

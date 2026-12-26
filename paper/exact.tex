@@ -1,0 +1,175 @@
+\section{The information in a pooled row}
+\label{app:exact}
+
+\subsection{A quantitative obstruction for nonlinear decoders}
+
+Let $F\in\R^{n\times sd}$ contain the requested rows and let $E$ be
+any $n\times D$ table of encoded rows. Put
+$H=I-\one\one^\top/n$ and $F_c=HF$. Take $\sigma_k=0$ beyond the
+matrix rank. The error is the supremum in \eqref{eq:interface}, in
+Euclidean norm, maximized over readers.
+
+\begin{proof}[Proof of \eqref{eq:lower}]
+It suffices to consider $\sigma_{D+1}(F_c)>0$. The top $D+1$ left
+singular vectors of $F_c$ span a subspace of $\one^\perp$. It contains
+a unit vector $u$ orthogonal to the columns of $E$. Then
+\[
+ \|u^\top F\|_2=\|u^\top F_c\|_2\ge\sigma_{D+1}(F_c).
+\]
+The positive and negative parts of $u$ have the same mass
+$h=\|u\|_1/2\le\sqrt n/2$. Divide each part by $h$ to obtain
+probabilities $p,q$. Both give the same aggregate code. For each reader
+the distance between its two requested outputs is at most $2\eps$,
+since a single prediction must approximate both. Stacking gives
+\[
+ \|u^\top F\|_2
+ = h\|(p-q)^\top F\|_2 \le 2h\sqrt s\,\eps .
+\]
+Combine the two inequalities.
+\end{proof}
+
+For affine decoders, the least total squared error on singleton rows is
+$\sum_{j>D}\sigma_j(F_c)^2$. Indeed a stack of decoded rows lies in
+an affine flat of dimension at most $D$. After centering, the best
+rank-$D$ approximation is attained by the truncated singular value
+decomposition. Adding the mean back attains the corresponding affine
+solution. This is a different error criterion from the uniform error
+over readers and probability vectors.
+
+\subsection{How much can a nonlinear reader recover?}
+
+A test for a \emph{given} code is to look for two very different
+reads that produce the same vector. Write $F_j$ for the $n\times d$
+table requested by reader $j$ and $C=[\one\ E]$. Put
+\[
+ \delta(E)=\max_j\max_{\substack{C^\top u=0\\ \|u\|_1\le1}}
+                       \|u^\top F_j\|_2 .
+\]
+One can certify a large error with a single such vector $u$.
+The following result shows how much this test could miss even
+if the reader were allowed an arbitrary nonlinear decoder.
+
+\begin{prop}[Ambiguous reads]
+For fixed $E$, let $e^\star(E)$ be the minimum worst-case error
+over all decoders. Then
+\[
+     \delta(E)\le e^\star(E)
+       \le \sqrt{\frac{2d}{d+1}}\,\delta(E).
+\]
+Both constants are sharp. For scalar targets a best affine
+decoder achieves $e^\star(E)$.
+\end{prop}
+
+\begin{proof}
+At a particular code vector $z$ the possible answers for reader $j$
+form the compact convex set
+\[
+  \{p^\top F_j:p\ge0,\ \one^\top p=1,\ p^\top E=z\}.
+\]
+Its smallest enclosing ball gives the optimal prediction and error
+at $z$. The largest diameter of these sets is $2\delta(E)$.
+Indeed, two feasible probabilities give $u=(p-q)/2$ in the
+definition of $\delta$. Conversely split $2u$ into positive and
+negative parts. Both have mass $\|u\|_1\le1$. Add identical
+remaining mass to obtain $p,q$.
+
+The radius of a ball containing two points is at least half their
+distance. For the other direction use Jung's bound \citep{jung}.
+For completeness, the center of the smallest ball belongs to the
+convex hull of its contact points, since otherwise a small move
+toward them decreases the radius. Translate the center to zero.
+There are at most $d+1$ contact points $y_i$ needed in a convex
+combination $\sum_i w_i y_i=0$, by eliminating affine dependencies.
+For radius $R$ and diameter $D$,
+\[
+  2R^2=\sum_{i,j}w_i w_j\|y_i-y_j\|^2
+     \le D^2(1-\sum_i w_i^2)\le D^2 d/(d+1).
+\]
+Two points and a regular $d$-simplex with a constant code attain
+the lower and upper factors respectively. For scalar outputs,
+linear programming duality gives
+\[
+  \min_b \|F_j-Cb\|_\infty
+       =\max_{C^\top u=0,\ \|u\|_1\le1} u^\top F_j .
+\]
+The same affine predictor works on all mixtures by convexity.
+\end{proof}
+
+The witness can be chosen with at most $D+2$ nonzero entries for
+a width-$D$ code. The convex norm attains its maximum at a vertex
+of the feasible polytope. On a larger support there would be a
+nonzero perturbation preserving $C^\top u$ and the signed sum
+along that face of the $\ell_1$ ball. Small steps in both directions
+would contradict extremality. As in Theorem~\ref{thm:width}, the
+guarantee concerns all mixtures. It does not assert that the
+witness is a likely attention pattern.
+
+\subsection{Dot-product keys and repeated rows}
+
+Theorem~\ref{thm:width} treats attention probabilities as inputs. A
+related statement follows directly from an attention interface when the
+set of allowed histories is rich enough. Write $\kappa_j(x)$ for a
+reader's requested key, including any fixed score scaling, and $k(x)$
+for the stored key. Allow the reader to transform its query by an
+arbitrary function $\phi_j$ with $\phi_j(0)=0$. It applies a continuous
+decoder $g_j$ to one attention output. The desired and computed logits
+for a row $x$ are respectively
+\[
+ q\kappa_j(x)^\top,\qquad \phi_j(q)k(x)^\top.
+\]
+Let $K(x)$ concatenate the requested keys of the readers for which
+$f_j$ is nonconstant. A reader with constant values can ignore scores.
+
+\begin{prop}[Joint key and value widths]
+\label{prop:joint}
+Suppose the outputs must agree for every query in the native query
+space and every nonempty finite multiset of rows. With separate key
+and value slots, the minimum widths are respectively
+$\dim\aff K(\mathcal X)$ and $\dim\aff F(\mathcal X)$. With one
+shared code used both for scoring and pooling, the minimum width is
+$\dim\aff\{(K(x),F(x)):x\in\mathcal X\}$.
+\end{prop}
+
+\begin{proof}
+At $q=0$, both sets of weights are uniform. Repeating rows produces
+every rational mixture, and continuity extends equality to all mixtures.
+Thus Theorem~\ref{thm:width} applies. In particular the value decoder
+acts affinely on the convex hull for all queries.
+
+For reader $j$, take two rows $x,y$ with $f_j(x)\ne f_j(y)$.
+Equality of the two weighted averages fixes their weights uniquely.
+The two-way softmax is injective in its logit difference. Hence
+\begin{align*}
+ q(\kappa_j(x)-\kappa_j(y))^\top
+  &=\phi_j(q)(k(x)-k(y))^\top.
+\end{align*}
+If the values agree, use a third row with a different value and subtract.
+Fix a reference row $y$ and take $q$ successively equal to the native
+basis vectors. Every coordinate of the requested key is therefore an
+affine function of the stored key. Stacking over readers gives the
+lower bound for keys. With a common code the two affine factorizations
+stack as well. For sufficiency, store coordinates of the corresponding
+affine hulls. The linear part of each key reconstruction moves into
+the query, and its constant part contributes the same logit shift to
+every position. Affine value reconstruction commutes with pooling.
+\end{proof}
+
+These conclusions describe one unrestricted head interface. A fixed
+causal sequence with position-dependent keys need not allow independent
+repetition of rows. A decoder receiving extra side information, multiple
+pooled summaries, or the entire history can also have a different
+minimum. Our implementation leaves the key slot and the query operation
+unchanged.
+
+\input{finite}
+
+\subsection{What the encoder can know}
+
+Suppose a writer observes only $h(x)$. Exactness on singletons requires
+$F(x)=F(y)$ whenever $h(x)=h(y)$. If this condition holds, the upper
+bound in Theorem~\ref{thm:width} factors through $h$ by taking affine
+coordinates of the common target on each fiber. If it fails, no width
+removes the ambiguity. In particular, a writer with only a native value
+cannot in general recover what a differently adapted network would
+have produced at the same token. The value frames approximate this
+map while preserving the writer's own read exactly in real arithmetic.

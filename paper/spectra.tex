@@ -1,0 +1,282 @@
+\section{Identical spectra throughout training}
+\label{app:spectra}
+
+\subsection{Skew orthogonal directions}
+
+We give an explicit real orthogonal design \citep{radon1922}.
+Write
+\[
+ J=\smallmat{0&-1\\1&0},\quad
+ Z=\smallmat{1&0\\0&-1},\quad
+ X=\smallmat{0&1\\1&0}.
+\]
+For $1\le i<m$ put
+\[
+ Q_i=Z^{\otimes(i-1)}\otimes J\otimes I_2^{\otimes(m-i-1)},
+ \qquad
+ Q_m=X\otimes I_2^{\otimes(m-3)}\otimes J .
+\]
+Here $m\ge3$. Each matrix is skew and orthogonal. For $i<j<m$
+the only anticommuting factors are at coordinate $i$, where $JZ=-ZJ$.
+For $i<m$ the first factors of $Q_i$ and $Q_m$ anticommute and
+all remaining factors commute. Hence
+\begin{equation}
+ Q_i^\top Q_j+Q_j^\top Q_i=2\mathbf 1_{\{i=j\}} I_r.
+ \label{eq:design}
+\end{equation}
+Any nonzero real combination is invertible. Taking a subset of the
+three generators at $r=4$ also covers two experts. Repeating the
+blocks on the diagonal covers every multiple of a design order.
+
+In Theorem~\ref{thm:spectra} the first bank acts by invertible maps
+because $VQ_iV^\top$ is skew. When the base is omitted it still needs
+width $d$. In the second bank subtract the first adapted block from
+the rest. Projection onto $E_2,\dots,E_m$ shows that the resulting
+differences have joint rank $(m-1)r$. The first block contributes
+$d$ further directions by projection onto $W$. The width without
+the base is therefore $d+(m-1)r$.
+
+\lead{Cost at a fixed budget.}
+For centered isotropic inputs, linear codes and affine decoders,
+mean squared error equals the squared Frobenius norm of the residual
+coefficient matrix. Exact recovery of the base reserves its column
+space. Equation~\eqref{eq:table} applies to the coefficients. In the
+first bank the residual is zero. In the second the residual has
+$mr$ identical singular values $\gamma$. The minimum sum of expert
+errors at width $d+b$ is $\gamma^2(mr-b)_+$ by the low-rank
+approximation theorem \citep{eckart1936}. At the native width all
+of the update energy is lost.
+
+\subsection{One-sided initialization and simultaneous updates}
+\label{sec:gd}
+
+Write $U_i=WVQ_i$ or $U_i=E_i$ for the two banks and
+$B=\gamma V^\top$. Fit each update with factors
+$A_i\in\R^{(d+mr)\times r}$ and $C_i\in\R^{d\times r}$ under
+\[
+ \tfrac12\|A_i C_i^\top-U_i B\|_F^2
+ +\tfrac{\lambda}{2}(\|A_i\|_F^2+\|C_i\|_F^2).
+\]
+Start with $A_i=0$ and $C_i=V$. At every step,
+$A_i=pU_i$ and $C_i=cV$ with the same two scalars throughout
+both banks. Indeed, $U_i^\top U_i=V^\top V=I$ gives simultaneous updates
+with step $\eta$ and $\beta=1-\eta\lambda$,
+\begin{align*}
+ p^+&=\beta p-\eta(pc-\gamma)c,\\
+ c^+&=\beta c-\eta(pc-\gamma)p .
+\end{align*}
+Starting at $(p,c)=(0,1)$ proves the claim by induction. At each step
+the Gram calculation uses scale $pc$ in place of $\gamma$. Whenever
+$pc\ne0$, the widths are $d$ and $d+mr$. This includes the first
+step if $\eta\beta\ne0$. For each expert an orthogonal transformation
+of the left factor takes one objective to the other while fixing
+the initialization. Consequently losses, gradient norms and individual
+factor-space Hessian spectra agree along these trajectories.
+
+\lead{A general nonzero initial factor.}
+One can retain a gap for any common $C_0$ by moving the shared
+directions into a single transverse block. Use $U_i=E_1 Q_i$ in
+the first bank and $E_i$ in the second. Now $A_i=U_i P$ and
+$C_i=C$, where $P$ and $C$ are independent of $i$ and bank. With
+$R=P C^\top-B$ the exact recursion is
+\[
+ P^+=\beta P-\eta R C,\qquad C^+=\beta C-\eta R^\top P.
+\]
+For $B_t=P_tC_t^\top$, the right Gram of each combination is
+$a^2I_d+\|c\|_2^2 B_t^\top B_t$ by \eqref{eq:design}.
+Here $c$ denotes the vector of mixture weights. Whenever $B_t$ has
+full row rank, the widths are $d+r$ and $d+mr$. At the first step
+$B_1=\eta\beta B C_0 C_0^\top$, so a nonsingular $V^\top C_0$ and
+$\eta\beta\ne 0$ suffice.
+
+The numerical check uses $m=4$, $d=64$, $\gamma=0.4$, $\eta=0.3$ and
+$\lambda=0.01$. It computes each factored trajectory in ambient
+coordinates. At steps $1,2,4,8,16,32,64$ the minimum widths are 64 and
+96 in the first construction, and 72 and 96 for the transverse variant
+with a Gaussian initial factor. The latter check also works with
+$I_r,Q_1,\dots,Q_{m-1}$, since only \eqref{eq:design} is needed.
+The accompanying program uses this choice.
+
+\subsection{The usual zero output factor}
+
+The construction also works with the two factors initialized in the
+order commonly used by LoRA libraries. For the row product
+$x A_i C_i^\top$, take $C_i=0$ and the \emph{same} nonzero input
+factor $A_i$ in both banks and for every expert. We show that the
+gap can persist at every step from the second onward.
+
+Assume $d\ge 2r$ and use the $U_i$ of the first construction.
+Take $R$ to select the next $r$ columns of $I_d$ after $V$.
+Put $U_0=WR$, so $U_0^\top U_i=0$ in either bank. Initialize
+$A_i=U_0$ and fit the targets
+\[
+            (\alpha U_0+\delta U_i)V^\top
+\]
+in the same regularized quadratic, with $\alpha,\delta>0$.
+The full matrix iterates take the form
+\[
+ A_i=p U_0+q U_i,\qquad C_i=cV.
+\]
+Indeed the shared triple starts at $(1,0,0)$ and obeys
+\begin{align*}
+ p^+ &= (1-\eta(\lambda+c^2))p+\eta\alpha c,\\
+ q^+ &= (1-\eta(\lambda+c^2))q+\eta\delta c,\\
+ c^+ &= (1-\eta(\lambda+p^2+q^2))c+\eta(\alpha p+\delta q).
+\end{align*}
+The orthogonality of the two column blocks gives these equations
+directly by substitution into the gradients.
+
+Suppose $0<\eta<1/(1+\lambda)$ and
+$\gamma=(\alpha^2+\delta^2)^{1/2}\le 2\sqrt{\lambda}$.
+Then $p,q,c\ge0$ and both $s=(p^2+q^2)^{1/2}$ and $c$ stay at most
+one. In fact if these bounds hold before a step, the multipliers
+are positive and
+\[
+ s^+\le 1-\eta(\lambda+c^2-\gamma c)\le 1 .
+\]
+Cauchy--Schwarz gives the same bound on $c^+$ with $s$ in place
+of $c$. Thus $p$ stays positive, $c$ is positive after one step,
+and $q$ is positive after two.
+
+For mixture weights $z_i$, the part common to both banks is
+$H=aW+pc(\sum_i z_i)U_0 V^\top$. The rest is
+$qc\sum_i z_i U_i V^\top$. Its cross terms with $H$ vanish in the
+right Gram matrix by skew symmetry or orthogonality. The result is
+\[
+              H^\top H+q^2 c^2 \|z\|_2^2 VV^\top
+\]
+in both banks. From the second step on, the nonzero outside blocks
+give width $d+mr$ while the first bank still has width $d$.
+The first step itself is identical in the two banks. The loss
+landscapes for each expert are related by a left orthogonal
+transformation fixing $U_0$, and hence fixing the initialization.
+
+For a numerical check with $r=8$ the code uses the seven
+directions in the following explicit list, taking the first $m$:
+\[
+ JJJ,\ JIX,\ JIZ,\ XJI,\ ZJI,\ IXJ,\ IZJ .
+\]
+Here juxtaposition denotes tensor product and $I=I_2$. Each word
+is skew orthogonal, and any two words anticommute at exactly one
+factor. With $m=4$, $d=64$, $\eta=0.3$, $\lambda=0.04$ and
+$\alpha=\delta=0.4/\sqrt{2}$, we check all coefficients of the
+Gram polynomial at every step through step 64. These are
+constructions for a factored quadratic. Our language model
+experiments use the training procedure of Appendix~\ref{app:models}.
+
+\subsection{The largest gap for unequal ranks}
+\label{app:parity}
+
+The maximum possible gap has a simple form when $d$ is large enough
+for disjoint right supports. This regime includes the dimensions of
+all four experimental banks.
+
+\begin{theorem}[Sharp spectral ambiguity]
+\label{thm:parity}
+Fix positive update ranks $r_1,\ldots,r_m$ with
+$R=\sum_i r_i\le d$, and at least $d+R$ input coordinates.
+Among pairs of real banks with a common full-column-rank base and
+identical singular values of $aW+\sum_i z_i\Delta_i$ for every
+$(a,z)$, the largest difference in minimum shared width, including
+the base, is
+\[
+               R-\mathbf 1_{\{\text{some } r_i\text{ is odd}\}} .
+\]
+When all ranks are even this maximum is attained with identical
+right Gram matrices as well.
+\end{theorem}
+
+\begin{proof}
+The elementary bounds are $d$ and $d+R$. To attain both, every
+update of the narrow bank must have the form $WH$, whereas each
+update of the wide bank must have column space disjoint from that
+of $W$. Consider a single rank-$r$ update and vary its coefficient
+$t$. In the narrow bank the determinant of the Gram matrix is
+\[
+          \det(W^\top W)\det(I+tH)^2 .
+\]
+In the wide bank $W+t\Delta$ has full column rank for every real
+$t$. Its Gram determinant has degree $2r$. Indeed, rotate columns
+so that only the first $r$ columns of $\Delta$ are nonzero. The
+leading coefficient is the squared volume of those $r$ columns
+together with the remaining $d-r$ columns of the rotated $W$.
+Disjointness makes it positive. Matching spectra would force
+$\det(I+tH)$ to have degree $r$ and no real root. This is impossible
+for any odd $r$, proving the upper bound.
+
+For attainment, take $W$ to be the first $d$ columns of an identity
+matrix. Split $R$ coordinates of $\R^d$ into disjoint sets of sizes
+$r_i$. In each set take the largest even subset, with coordinate
+matrix $V_i$ and a direct sum $J_i$ of planar quarter-turns on it.
+For each odd $r_i$ denote the leftover unit vector by $v_i$.
+Empty even subsets contribute zero. Within $W^\perp$ choose
+mutually orthogonal coordinate blocks $E_i$ of the same widths as
+$V_i$, and one further unit vector $e_i$ per odd rank. If odd ranks
+are present, choose any fixed unit vector $e$ in $W^\perp$ and let
+$v$ be one of the leftover $v_i$.
+
+Define the narrow and wide updates by
+\begin{align*}
+  \Delta_i^{\rm n}&=WV_i J_i V_i^\top
+                              +e v_i^\top,\\
+  \Delta_i^{\rm w}&=E_i V_i^\top+e_i v^\top ,
+\end{align*}
+omitting the final terms for even ranks. Each has rank $r_i$.
+The narrow bank adds a single outside direction if any rank is odd
+and none otherwise. The wide bank adds $R$ directions.
+
+Both right Gram matrices contain the same term
+\[
+              a^2 I_d+\sum_i z_i^2 V_iV_i^\top .
+\]
+On the unused coordinates the narrow bank also contributes
+$u u^\top$ with $u=\sum_{i:\,r_i\text{ odd}} z_i v_i$,
+while the wide bank contributes $\|u\|_2^2 vv^\top$.
+These have the same spectrum and their ranges are orthogonal to
+every $V_i$. This proves equality of all the singular spectra.
+\end{proof}
+
+For instance, five updates of ranks $1,2,3,8,16$ at $d=64$ can
+require widths 65 and 94 despite identical spectra. The distinction
+between spectra and right Gram matrices is material here. At rank
+one, equality of the latter for all mixtures \emph{determines}
+the width. To see this, write $\Delta_i=x_i y_i^\top$ with
+$\|x_i\|_2=1$. The squared coefficients give $y_i y_i^\top$.
+Fix the signs of $y_i$ consistently between the banks. The
+cross-coefficients give each $x_i^\top x_j$, since
+$y_i y_j^\top+y_j y_i^\top$ is nonzero. Those involving $W$
+give every $W^\top x_i$, since $u\mapsto uy_i^\top+y_i u^\top$
+is injective. The Gram matrix of $[W\ x_1\ \cdots\ x_m]$ is
+therefore fixed, and its rank is the shared width.
+
+\subsection{An upstream rank-one change can fill the whole bank}
+\label{sec:nonlinear}
+
+The same-input linear bound does not describe arbitrary earlier layers.
+For $s$ readers let $x\in\R^d$, append a constant input coordinate, and
+send the first $d$ outputs through SiLU, $g(t)=t/(1+e^{-t})$. Reader $i$
+adds $c_i$ to all coordinates using one rank-one update to the constant
+row of the weight matrix. The $c_i$ are distinct and one may be zero.
+With an identity value projection, the requested values are
+$(g(x_j+c_i))_{i,j}$. Their affine hull has dimension $sd$ on every open
+box. To see this, hold all coordinates but $x_j$ fixed in a putative
+affine dependence. This gives a linear combination of
+$g(t+c_i)$ constant on an interval. Each translate extends
+meromorphically with simple poles at $-c_i+(2k+1)\pi\mathrm i$.
+The pole sets are disjoint, and the numerators do not vanish there.
+The identity theorem forces each coefficient to vanish. Varying $j$
+finishes the argument. The constant input can equally be supplied by a
+hidden unit. This example separates a low-rank parameter change from the
+dimension of a family of hidden-state functions.
+
+
+Only $s$ positions are needed to see this obstruction with a
+continuous encoder and a fixed uniform read. The functions
+$g'(t+c_i)$ are linearly independent on any open interval, since a
+dependence would integrate to the constant combination just ruled
+out. For each coordinate $j$ choose $s$ input values so the
+corresponding $s$ evaluation vectors span $\R^s$. Arranging them
+as the $j$th entries of $s$ rows makes the Jacobian of the averaged
+targets block diagonal up to a permutation, with $d$ invertible
+blocks. Appendix~\ref{app:finite} gives the lower bound $sd$.
+Stacking the values attains it.

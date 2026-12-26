@@ -1,0 +1,58 @@
+\section{Related work}
+
+\lead{Shared histories for agents.}
+Activated LoRA trains an adapter to take effect after an invocation,
+so earlier tokens can share the base cache \citep{alora}. LRAgent
+and ForkKV separate a shared component from adapter-specific state
+\citep{lragent,forkkv}. PReCache precomputes low-rank components and
+studies the benefit of an adapter-free pass \citep{precache}. Direct
+base reuse can already be competitive on some tasks \citep{rajput}.
+Our setting fixes the existing experts and admits new ones without
+adding per-expert history. Exact migration is possible for restricted
+updates, for example with frozen lower layers and fixed down-projections
+\citep{livelora}. CacheReforge studies how much of a stale cache to
+recompute after an update \citep{cachereforge}. Systems can also
+share output blocks collectively across simultaneous agents
+\citep{tokendance} or schedule cache migration between separate
+devices \citep{migrate}. Here a single conversation passes through
+several specialists on the same device.
+
+\lead{Transferring a cache.}
+DroidSpeak identifies layers to recompute across fine-tuned models
+\citep{droidspeak}. Closed-form mappers learn linear relations between
+the source and target states \citep{cfm}. KV-Lingo fits a linear
+translator for each model pair by distilling the target's predictions
+and applies it to each cached token \citep{kvlingo}. Translation
+can even cross model families with different tokenizers
+\citep{universal,heterofold}. The closest calibration
+method is CacheBridge \citep{qu2026cachebridge}. It fits directed
+value maps using the receiver's attention outputs and the mass assigned
+to the transferred prefix. Its system also maps keys and handles
+different architectures. We share the readout objective. The new
+constraint here is that a single invertible map per expert must handle
+both directions, and that their compositions must work for an unknown
+mixture of writers in one attention call. ATTUNER adjusts queries to
+reuse independently encoded artifacts in a new context \citep{attuner}.
+We study a change in the network reading a fixed history.
+\citet{pact} find that a trained bridge can improve task scores
+even with an uninformative sender. Our SQL results illustrate a
+related ambiguity for fixed adapters. A higher task score can
+accompany a less faithful transfer.
+
+\lead{Many-to-many communication.}
+\citet{dery} learn a common latent representation and model-specific
+adapters to reconstruct each layer's cache. \citet{geist} use one
+network to translate hidden states among several families. A mixture
+of translators can also route individual tokens between models
+\citep{mot}. These approaches address a broader range of models.
+Here the shared rows themselves must remain valid inputs to ordinary
+attention. This permits translation after pooling and forces affine
+decoding under the exactness requirements of Section~\ref{sec:width}.
+
+\lead{Symmetries of attention.}
+Invertible changes of value basis can be absorbed by output projections
+\citep{gauge}. Codec-Gauge uses this freedom to improve cache
+compression \citep{codecgauge}. The symmetry explains why an expert
+can read its own values exactly after a change of basis. Our question
+concerns the relative coordinates of \emph{different} experts and
+the information lost when a pooled vector must serve them all.

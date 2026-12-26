@@ -1,0 +1,82 @@
+\section{A cache that survives a change of expert}
+\label{sec:coordinates}
+
+Consider a decoder whose experts are ordinary LoRA adapters on a common
+backbone \citep{hu2022}. Each expert may change the projections and the
+feed-forward layers. Its parameters stay fixed throughout a session.
+A router assigns an expert to each new block of tokens. All blocks share
+one tokenization, one position counter and one causal mask.
+
+\lead{What a handoff should preserve.}
+At a switch to expert $a$, the expensive reference feeds the entire token
+history through $a$ and then continues. Call this \emph{replay}. The least
+expensive alternative lets $a$ read the previous keys and values directly.
+Call this \emph{raw reuse}. They agree if all upstream states and cached
+projections agree. A low rank for the weight update alone gives no such
+guarantee. Our goal is to approximate replay with the storage and access
+pattern of raw reuse.
+
+\subsection{Put all values in the same coordinates}
+
+Work in one layer and one KV head of width $d$. Vectors are rows.
+Expert $a$ carries an invertible affine map from shared to native values,
+\begin{equation}
+ T_a(z)=zM_a+b_a,\qquad M_a=I+D_a.
+ \label{eq:frame}
+\end{equation}
+The unadapted base uses $M_0=I$ and $b_0=0$. We call these maps
+\emph{value frames}. They are specific to a layer and a KV head. Query
+heads sharing that KV head use the same map.
+
+When $a$ writes a token, it appends its ordinary post-rotary key and stores
+\begin{equation}
+ z=(v-b_a)M_a^{-1}
+ \label{eq:write}
+\end{equation}
+in the value slot. To read, it runs standard attention on the shared
+rows and applies $T_a$ to the output of each query head. The attention
+kernel does not need to know which expert wrote a row. The two operations
+apply to newly computed vectors, independent of how much history has
+already accumulated.
+
+\begin{prop}[One read for a mixed history]
+\label{prop:implementation}
+Let $s_i$ denote the writer of token $i$ and let $v_i$ be its value at
+the time of writing. For any normalized attention weights $p_i$,
+\begin{equation}
+ T_a\!\left(\sum_i p_i z_i\right)
+ =\sum_i p_i (T_a\circ T_{s_i}^{-1})(v_i).
+ \label{eq:read}
+\end{equation}
+In exact arithmetic the entire decoder therefore implements a virtual
+cache that translates each row directly from its original writer into
+the current reader's coordinates. A session using one expert agrees
+exactly with that expert's ordinary decoder.
+\end{prop}
+
+\begin{proof}
+Distribute $M_a$ over the sum and use $\sum_i p_i=1$ to distribute the
+bias. At the first layer the virtual and shared implementations see the
+same token embeddings. If they agree at a layer's input they produce
+the same queries, keys and native values, hence the same weights.
+Equation~\eqref{eq:read} gives identical attention outputs and the
+remaining operations coincide. Induction over layers and appended
+blocks proves the claim. For a single expert every relative map is
+the identity.
+\end{proof}
+
+An expert that returns after a dozen switches reads its own old values
+through the identity. An intervening reader never translates those
+rows in place. Earlier handoffs can still change the hidden states
+from which \emph{new} keys and values are made. This is the distinction
+between exact implementation of the maps and recovery of replay.
+
+\lead{Admitting an expert late.}
+A new expert fits only against the common base. Existing maps and cache
+pages remain unchanged. To see why a collection of unrelated pairwise
+regressions is harder to deploy, write $S_{ab}=T_b\circ T_a^{-1}$ for
+the transfer from $a$ to $b$. Then
+$S_{bc}\circ S_{ab}=S_{ac}$. Conversely, any invertible family with
+this composition law and $S_{aa}=I$ factors this way by taking
+$T_a=S_{0a}$. The next section shows why the affine form itself is
+forced when a single full-width value read must serve every writer.

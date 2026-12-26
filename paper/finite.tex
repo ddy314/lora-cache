@@ -1,0 +1,55 @@
+\subsection{A fixed length and a single attention pattern}
+\label{app:finite}
+
+The width obstruction can survive even if only one attention
+pattern is possible. This question calls for a different assumption.
+Consider histories varying continuously with $u$ in an open
+Euclidean set. Suppose the pooled code seen by all readers is the
+same continuous vector $z(u)\in\R^D$. This holds, for example, at
+a zero query under ordinary dot-product scoring with no score biases.
+Write $H(u)$ for the stack of the $s$ requested reads, each of
+dimension $d$. The decoder of each reader may be arbitrary and gets
+only the common vector. We use the antipodal argument behind
+dimension lower bounds for sum pooling \citep{borsuk,wagstaff}.
+
+\begin{prop}[A local obstruction]
+Suppose $H$ is continuously differentiable. Let $J$ be its
+Jacobian at $u_0$ and let $\omega(t)$ bound the change of the
+Jacobian in operator norm on the closed ball of radius $t$ about
+$u_0$, contained in the domain. The largest error over readers
+and inputs in that ball is at least
+\[
+ \frac{t}{\sqrt s}\pos{\sigma_{D+1}(J)-\omega(t)}.
+\]
+In particular exactness requires $D\ge\rank J$ at every interior
+input.
+\end{prop}
+
+\begin{proof}
+Assume $\sigma_{D+1}(J)>0$. In the span of $D+1$ leading right
+singular vectors of $J$, the unit sphere has dimension $D$.
+By the Borsuk--Ulam theorem some antipodes $v,-v$ give the same
+$z(u_0\pm tv)$. The two predictions coincide. The two targets
+differ by $2tJv$ up to a remainder of norm at most
+$2t\omega(t)$, by integration along the segment. An error of at
+most $\eps$ for each reader would make their stacked distance at
+most $2\sqrt{s}\eps$. This proves the bound. Let $t$ decrease
+to zero, taking $\omega(t)$ to be the actual supremum.
+\end{proof}
+
+For a fixed length $n$ and any one fixed strictly positive
+probability vector $p$, take rows $x_i$ varying independently in
+an open connected set and $H=\sum_i p_i F(x_i)$.
+The Jacobian has blocks $p_i J_F(x_i)$. Their joint rank is a
+lower bound even for a continuous encoder that sees the entire
+history at once. For linear values this yields the exact width of
+Section~\ref{sec:width} at \emph{every} length, including one.
+
+More generally put $r=\dim\aff F(\mathcal X)$. The span of all
+columns of $J_F(x)$ as $x$ varies has dimension $r$. One inclusion
+follows by taking limits of differences. For the other, integrate
+along polygonal paths in the domain. Thus at most $r$ positions
+suffice to witness the full obstruction. For every fixed $n\ge r$
+and strictly positive $p$ the minimum width is $r$, since the affine
+code still works. This conclusion uses a continuous family of inputs.
+A finite list of token sequences alone would not supply that family.
