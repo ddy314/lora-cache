@@ -1,0 +1,178 @@
+\section{How much can a foreign block change a read?}
+\label{app:bounds}
+
+A long prefix can be almost irrelevant to a particular query. Conversely,
+a single foreign row can dominate the output. We give an exact envelope
+for the error in a head when perturbations are confined to part of its
+history, then account for propagation through earlier layers.
+
+\subsection{A sharp bound at one head}
+
+Take a reference probability vector $p$, reference values $v_i$ of
+diameter at most $D$, and a subset $B$ of rows with mass
+$\alpha=\sum_{i\in B}p_i$. On $B$ add logit perturbations
+$|\delta_i|\le u$ and value perturbations $\|e_i\|\le v$. Set both to
+zero outside $B$. The perturbed probabilities are
+$q_i=p_i e^{\delta_i}/z$ with $z=\sum_i p_i e^{\delta_i}$.
+The attainable error is
+\[
+ \left\|\sum_i q_i(v_i+e_i)-\sum_i p_i v_i\right\|.
+\]
+The supremum below allows any probabilities with the stated mass and
+any number of rows. When $u>0$, set $a=e^{-u}$, $b=e^u$,
+$c=1-\alpha$, $L=c+\alpha a$ and $H=c+\alpha b$. Define
+\begin{equation}
+ G(z)=
+ \begin{cases}
+ \dfrac{(H-z)(z-a)}{z(b-a)} & L\le z\le1,\\[4pt]
+ \dfrac{(z-L)(b-z)}{z(b-a)} & 1\le z\le H.
+ \end{cases}
+ \label{eq:envelope}
+\end{equation}
+
+\begin{theorem}[Sharp foreign-mass envelope]
+\label{thm:envelope}
+For $u>0$ let $z_*$ be the smaller of $H$ and
+$\sqrt{Lb+vc(b-a)/D}$, taking $z_*=H$ if $D=0$.
+The supremum is
+\begin{equation}
+ \mathcal B(\alpha,u,v,D)=v(1-c/z_*)+D G(z_*).
+ \label{eq:sharp}
+\end{equation}
+Three rows and scalar values suffice to attain it. For $u=0$ the answer
+is $\alpha v$. At $\alpha=1$ it is $v+D\tanh(u/2)$.
+\end{theorem}
+
+\begin{proof}
+The value perturbation costs at most $v q(B)=v(1-c/z)$. The change
+in weights alone costs at most $D\tv(p,q)$, by splitting $q-p$ into
+its positive and negative parts and comparing two convex combinations.
+For a fixed $z$, write $r_i=e^{\delta_i}$. Then
+\[
+ \tv(p,q)=\frac{1}{2z}\sum_i p_i |r_i-z|.
+\]
+Move the mass at any $r_i\in[a,b]$ on $B$ to the two endpoints,
+preserving its mean. Convexity cannot decrease this expression.
+The resulting masses at $a,b$ are $(H-z)/(b-a)$ and
+$(z-L)/(b-a)$, with mass $c$ at 1. If $z\ge1$, only $b$ contributes
+to the positive part of $q-p$. If $z\le1$, only $a$ contributes to
+its negative part. These two cases give \eqref{eq:envelope}. Set the
+reference values to $D$ where $q_i>p_i$ and to zero elsewhere, and
+add $v$ on $B$. Both upper bounds are attained in the same direction.
+
+It suffices to consider $z\ge1$. Indeed $LH\ge1$, so for $z\le1$
+the reciprocal $1/z$ is feasible, raises or preserves $q(B)$, and
+\[
+ G(1/z)-G(z)=\frac{c(b-1)(z-a)(1-z)}{z(b-a)}\ge0.
+\]
+On $[1,H]$, for $D>0$, maximizing the sum amounts to minimizing
+$z+[Lb+vc(b-a)/D]/z$. Since $Lb\ge1$, this gives the stated $z_*$.
+For $D=0$ it suffices to maximize $q(B)$. The cases $u=0$ and
+$\alpha=1$ follow directly.
+\end{proof}
+
+When the foreign rows receive little attention, the worst perturbation
+raises every one of their logits. For fixed $u>0$ and all sufficiently
+small $\alpha$, the square root exceeds $H$ (at $\alpha=0$ it is at
+least $\sqrt b>1$ for $D>0$). Then
+\[
+ \mathcal B=\frac{\alpha}{H}\big[bv+(1-\alpha)(b-1)D\big].
+\]
+Thus $bv+(b-1)D$ is the exact initial slope. It also gives a global
+linear upper bound on dividing $\mathcal B$ by $\alpha>0$, since
+$q(B)\le\alpha b/H$ and $\tv(p,q)\le\sum_i p_i|r_i-1|$
+by inserting the unnormalized weights between $p$ and $q$.
+
+\subsection{Separating intrinsic mismatch from upstream drift}
+\label{app:propagation}
+
+Fix the observed token sequence and its writer schedule. At layer
+$\ell$, let $h_i^s$ be the input state a full run of expert $s$ would
+produce at position $i$, and let $\tilde h_i$ be the live state.
+Use $s_i$ for the actual writer and $a=s_t$ for the current one.
+The discrepancy at the input of a layer is
+\[
+ E_\ell=\max_{i}\|\tilde h_i-h_i^{s_i}\|.
+\]
+For a head at $t$, insert an intermediate read using the native query
+from $h_t^a$, the keys from $h_i^{s_i}$ and values
+$T_a\circ T_{s_i}^{-1}(v_i^{s_i})$. The difference from full replay
+under $a$ is confined to $B=\{i\le t:s_i\ne a\}$. Apply
+Theorem~\ref{thm:envelope} with $\alpha$ the replay attention on $B$,
+$u$ the largest absolute logit change there, and $v$ the largest
+distance between a transferred value and $v_i^a$. The diameter $D$
+is that of the replay values. This gives an intrinsic error bound
+$\eta_{\ell,t,h}$ for query head $h$.
+
+To continue from the intermediate read to the live read, assume bounds
+$Q,K$ on the norms of the queries and keys encountered. Let $L_Q,L_K,L_V$
+bound the Lipschitz constants of the normalized projections, including
+rotations where applicable. Let $D'$ bound the diameter of intermediate
+values and $R$ the largest operator norm of a relative value map.
+For the inverse safeguard in Section~\ref{sec:fit},
+$R\le(1+\rho)/(1-\rho)$. The absolute change in any scaled logit is at
+most $u'=(K L_Q+Q L_K)E_\ell/\sqrt{d}$. The value changes are at most
+$R L_V E_\ell$. Applying the $\alpha=1$ case of the theorem gives
+an additional error at most $A_{\ell,h} E_\ell$, where
+\[
+ A_{\ell,h}=R L_V+
+     D'\frac{K L_Q+Q L_K}{2\sqrt d}.
+\]
+Here we used $\tanh x\le x$. These are bounds along the specified
+runs, and may be replaced by uniform bounds over a domain.
+
+Let $L_O$ bound the output projection and let $L_P$ be a Lipschitz
+bound for the remainder of that block after the attention residual,
+including the feed-forward residual. Put
+$\eta_\ell=\max_t\|(\eta_{\ell,t,h})_h\|_2$ and
+$A_\ell=\|(A_{\ell,h})_h\|_2$. In Euclidean norm,
+\begin{equation}
+ E_{\ell+1}\le
+ L_P\{(1+L_O A_\ell)E_\ell+L_O\eta_\ell\}.
+ \label{eq:propagate}
+\end{equation}
+This follows by concatenating the head errors, applying the output
+projection, adding the incoming residual error and applying the
+remainder of the block. With shared embeddings $E_0=0$. Iterating
+\eqref{eq:propagate} introduces factors across \emph{layers}.
+The number of handoffs enters through the states and attention
+patterns, without a product of transfer matrices across turns.
+These worst-case constants can be large. We measure the intrinsic
+read errors and the decoder discrepancies directly in the dialogue
+experiment. The argument conditions on common tokens and does not
+bound the downstream effect of sampling different answers.
+
+
+\subsection{From a hidden state to a token}
+
+At any prediction, compare the live and replay logits of the
+\emph{same} reader on the same tokens. Let $\omega$ be a bound on the
+range of their difference across the vocabulary. For a final
+normalization with Lipschitz bound $L_N$ and output vectors $w_j$
+one can take
+\[
+       \omega=L_N E_L\,\max_{i,j}\|w_i-w_j\|_2 ,
+\]
+where $L$ is the number of layers. If the leading replay logit
+exceeds the runner-up by more than $\omega$, the greedy choice is
+unchanged. If this holds at every step along replay, induction
+preserves the whole answer, including its stop decision.
+
+There is also a distributional statement without a margin
+assumption. For $\omega>0$ set $a=(e^\omega-1)/\omega$.
+For replay probabilities $p$ and live probabilities $q$,
+\begin{equation}
+       \kl(p\|q)\le \log a-1+1/a.
+       \label{eq:specht}
+\end{equation}
+This is the logarithm of Specht's ratio \citep{specht}.
+Subtract a common constant so that the logit changes $u_j$ lie
+in $[0,\omega]$. With $m=\E_p u$,
+\[
+ \kl(p\|q)=\log \E_p e^u-m\le\log(1+am)-m
+\]
+by the chord bound for the exponential. The right side is largest
+at $m=1-1/a$, attained by mixing the endpoints of the interval.
+The bound is zero at $\omega=0$ by continuity. It controls a
+smooth change of distribution. A near tie can still change a
+greedy answer.
