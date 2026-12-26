@@ -162,102 +162,109 @@ def extremal(ranks, d=None, scale=0.4):
     the first bank and one right direction in the second.
     """
     ranks = tuple(ranks)
-    if not ranks or min(ranks)<1:
+    if not ranks or min(ranks) < 1:
         raise ValueError("Every update needs positive rank")
-    total=sum(ranks)
-    d=total if d is None else d
-    if d<total or scale<=0:
+    total = sum(ranks)
+    d = total if d is None else d
+    if d < total or scale <= 0:
         raise ValueError("Choose d >= sum(ranks) and positive scale")
-    eye=np.eye(d+total)
-    w=eye[:,:d]
-    a=np.zeros((len(ranks),d+total,d))
-    b=np.zeros_like(a)
-    first_odd=next((sum(ranks[:i+1])-1 for i,r in enumerate(ranks) if r%2),None)
-    start=0
-    for i,r in enumerate(ranks):
-        t=r-r%2
-        end=start+t
-        for j in range(start,end,2):
-            a[i,j,j+1]=-scale
-            a[i,j+1,j]=scale
-        b[i,d+start:d+end,start:end]=scale*np.eye(t)
-        if r%2:
-            a[i,d,end]=scale
-            b[i,d+end,first_odd]=scale
-        start+=r
-    return w,a,b
+    eye = np.eye(d + total)
+    w = eye[:, :d]
+    a = np.zeros((len(ranks), d + total, d))
+    b = np.zeros_like(a)
+    first_odd = next((sum(ranks[: i + 1]) - 1 for i, r in enumerate(ranks) if r % 2), None)
+    start = 0
+    for i, r in enumerate(ranks):
+        t = r - r % 2
+        end = start + t
+        for j in range(start, end, 2):
+            a[i, j, j + 1] = -scale
+            a[i, j + 1, j] = scale
+        b[i, d + start : d + end, start:end] = scale * np.eye(t)
+        if r % 2:
+            a[i, d, end] = scale
+            b[i, d + end, first_odd] = scale
+        start += r
+    return w, a, b
 
 
-def parity_audit(ranks=(1,2,3,8,16),d=64):
-    w,a,b=extremal(ranks,d)
-    n=len(ranks)
-    rng=np.random.default_rng(317)
-    pairs=rng.normal(size=(96,n+1))
-    mixture=lambda u: pairs[:,0,None,None]*w+np.einsum("cm,mij->cij",pairs[:,1:],u)
-    x,y=map(mixture,[a,b])
-    sv=np.max(abs(np.linalg.svd(x,compute_uv=False)-np.linalg.svd(y,compute_uv=False)))
-    gram=np.max(abs(x.swapaxes(1,2)@x-y.swapaxes(1,2)@y))
-    np.testing.assert_array_equal(np.linalg.matrix_rank(a),ranks)
-    np.testing.assert_array_equal(np.linalg.matrix_rank(b),ranks)
-    assert sv<1e-11
-    if sum(i%2 for i in ranks)<2:
-        assert gram<1e-11
+def parity_audit(ranks=(1, 2, 3, 8, 16), d=64):
+    w, a, b = extremal(ranks, d)
+    n = len(ranks)
+    rng = np.random.default_rng(317)
+    pairs = rng.normal(size=(96, n + 1))
+    mixture = lambda u: pairs[:, 0, None, None] * w + np.einsum("cm,mij->cij", pairs[:, 1:], u)
+    x, y = map(mixture, [a, b])
+    sv = np.max(abs(np.linalg.svd(x, compute_uv=False) - np.linalg.svd(y, compute_uv=False)))
+    gram = np.max(abs(x.swapaxes(1, 2) @ x - y.swapaxes(1, 2) @ y))
+    np.testing.assert_array_equal(np.linalg.matrix_rank(a), ranks)
+    np.testing.assert_array_equal(np.linalg.matrix_rank(b), ranks)
+    assert sv < 1e-11
+    if sum(i % 2 for i in ranks) < 2:
+        assert gram < 1e-11
     else:
-        assert gram>1e-4
-    widths=[nominal_width(joint(w,z)) for z in (a,b)]
-    assert widths==[d+int(any(r%2 for r in ranks)),d+sum(ranks)]
+        assert gram > 1e-4
+    widths = [nominal_width(joint(w, z)) for z in (a, b)]
+    assert widths == [d + int(any(r % 2 for r in ranks)), d + sum(ranks)]
     return dict(ranks=list(ranks), d=d, widths=widths, sv=sv, gram=gram)
 
 
 def seven():
     """Seven skew orthogonal generators of order eight."""
-    i=np.eye(2)
-    x=i[::-1]
-    z=np.diag([1.,-1.])
-    j=np.array([[0.,-1.],[1.,0.]])
-    return [reduce(np.kron,factors) for factors in
-            ((j,j,j),(j,i,x),(j,i,z),(x,j,i),(z,j,i),(i,x,j),(i,z,j))]
+    i = np.eye(2)
+    x = i[::-1]
+    z = np.diag([1.0, -1.0])
+    j = np.array([[0.0, -1.0], [1.0, 0.0]])
+    return [
+        reduce(np.kron, factors)
+        for factors in ((j, j, j), (j, i, x), (j, i, z), (x, j, i), (z, j, i), (i, x, j), (i, z, j))
+    ]
 
 
-def output_zero(m=4, d=64, repeats=1, steps=64, step=.3, decay=.04, scale=.4):
+def output_zero(m=4, d=64, repeats=1, steps=64, step=0.3, decay=0.04, scale=0.4):
     """All adapters start from the same input factor and a zero output factor.
 
     Iterate the full ambient gradients independently, without using the scalar
     recurrence in the proof. Test the coefficients of the entire Gram polynomial.
     """
-    r=8*repeats
-    if not (1<=m<=7 and 2*r<=d and 0<step<1/(1+decay) and 0<scale<=2*np.sqrt(decay)):
+    r = 8 * repeats
+    if not (
+        1 <= m <= 7 and 2 * r <= d and 0 < step < 1 / (1 + decay) and 0 < scale <= 2 * np.sqrt(decay)
+    ):
         raise ValueError("Parameters outside the stated construction")
-    w=np.eye(d+m*r)[:,:d]
-    v=np.eye(d)[:,:r]
-    q=[np.kron(np.eye(repeats),y) for y in seven()]
+    w = np.eye(d + m * r)[:, :d]
+    v = np.eye(d)[:, :r]
+    q = [np.kron(np.eye(repeats), y) for y in seven()]
     # Common factor uses a base block disjoint from the output support.
-    u0=w[:,r:2*r]
-    initial=np.stack([u0]*m)
-    inside=np.stack([w@v@y for y in q[:m]])
-    outside=np.eye(len(w))[:,d:].T.reshape(m,r,-1).transpose(0,2,1)
-    targets=[scale / np.sqrt(2)*(initial+y)@v.T for y in (inside,outside)]
+    u0 = w[:, r : 2 * r]
+    initial = np.stack([u0] * m)
+    inside = np.stack([w @ v @ y for y in q[:m]])
+    outside = np.eye(len(w))[:, d:].T.reshape(m, r, -1).transpose(0, 2, 1)
+    targets = [scale / np.sqrt(2) * (initial + y) @ v.T for y in (inside, outside)]
     # Starting the transposed problems with a zero left factor is the same
     # update in the row convention used in the paper.
-    paths=[gradient_path(t.swapaxes(-1,-2),u0,step,decay) for t in targets]
-    records=[]
-    worst=0.
-    for t,(x,y) in enumerate(zip(*paths,strict=True)):
-        a,b=x.swapaxes(-1,-2),y.swapaxes(-1,-2)
+    paths = [gradient_path(t.swapaxes(-1, -2), u0, step, decay) for t in targets]
+    records = []
+    worst = 0.0
+    for t, (x, y) in enumerate(zip(*paths, strict=True)):
+        a, b = x.swapaxes(-1, -2), y.swapaxes(-1, -2)
+
         def gram_poly(z):
-            full=np.concatenate((w[None],z),axis=0)
-            part=full[:,None].swapaxes(-1,-2)@full[None]
-            return part+part.swapaxes(0,1)
-        err=float(np.max(np.abs(gram_poly(a)-gram_poly(b))))
-        worst=max(worst,err)
-        assert err<1e-11
-        if t==0 or t==steps or t&(t-1)==0:
-            widths=[nominal_width(joint(w,z)) for z in (a,b)]
-            assert widths==[d,d+(m*r if t>=2 else 0)]
-            losses=np.array([np.sum((z-f)**2)*.5 for z,f in zip([a,b],targets,strict=True)])
-            np.testing.assert_allclose(*losses,atol=1e-12)
+            full = np.concatenate((w[None], z), axis=0)
+            part = full[:, None].swapaxes(-1, -2) @ full[None]
+            return part + part.swapaxes(0, 1)
+
+        err = float(np.max(np.abs(gram_poly(a) - gram_poly(b))))
+        worst = max(worst, err)
+        assert err < 1e-11
+        if t == 0 or t == steps or t & (t - 1) == 0:
+            widths = [nominal_width(joint(w, z)) for z in (a, b)]
+            assert widths == [d, d + (m * r if t >= 2 else 0)]
+            losses = np.array([np.sum((z - f) ** 2) * 0.5 for z, f in zip([a, b], targets, strict=True)])
+            np.testing.assert_allclose(*losses, atol=1e-12)
             records.append(dict(t=t, widths=widths, fit=float(losses[0])))
-        if t==steps:
+        if t == steps:
             break
-    return dict(m=m,r=r,d=d,step=step,decay=decay,scale=scale,steps=steps,
-                gram_max=worst, timeline=records)
+    return dict(
+        m=m, r=r, d=d, step=step, decay=decay, scale=scale, steps=steps, gram_max=worst, timeline=records
+    )

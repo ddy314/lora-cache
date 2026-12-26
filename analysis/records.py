@@ -13,6 +13,8 @@ EVIDENCE = ROOT / "evidence"
 MODELS = ("q05", "sm17", "q4", "q7")
 SIZES = ("0.5B", "1.7B", "4B", "7B")
 BACKBONES = ("Qwen2.5", "SmolLM2", "Qwen3", "Qwen2.5")
+# Layers, KV heads, number of query heads per KV head, head dimension.
+LAYOUTS = dict(q05=(24, 2, 7, 64), sm17=(24, 32, 1, 64), q4=(36, 8, 4, 128), q7=(28, 4, 7, 128))
 TASKS = ("tool", "sql", "qa")
 TASK_NAMES = ("BFCL", "Spider", "HotpotQA")
 METHODS = ("native", "raw", "tail32", "pre", "neutral", "rebase", "matched", "r8", "frame", "self")
@@ -150,3 +152,37 @@ def paired_roles(model, task, root=EVIDENCE):
 def lookup_rows(model, root=EVIDENCE):
     for batch in aux(model, root)["lookup"]["batches"]:
         yield from batch["rows"]
+
+
+REWRITES = ("raw", "chain8", "chainD", "chainF", "archive8", "archiveD", "frame")
+
+
+def rewrite_rows(model, task, root=EVIDENCE):
+    data = aux(model, root)
+    for kind in ("audited-dialogue", "audited-alternate"):
+        old = data[kind][task]
+        alt = data["rewrite"][kind][task]
+        meta = alt["meta"]
+        assert meta["raw_checked"] and meta["schedule"] == kind and meta["count"] == 96
+        assert meta["methods"] == list(REWRITES[:-1])
+        assert meta["groups"] == old["meta"]["groups"] and meta["turns"] == old["meta"]["turns"]
+        for b, z in zip(old["batches"], alt["batches"], strict=True):
+            assert z["owner"] == b["owner"] and z["roles"] == b["roles"]
+            for row, candidate in zip(b["rows"], z["rows"], strict=True):
+                assert row["uid"] == candidate["uid"] and row["sha"] == candidate["sha"]
+                for turn, c in zip(row["turns"], candidate["turns"], strict=True):
+                    assert all(turn[k] == c[k] for k in ("step", "reader", "probes"))
+                    assert np.allclose(turn["metrics"]["raw"], c["metrics"]["raw"], rtol=1e-5, atol=3e-6)
+                    assert set(c["metrics"]) == set(REWRITES[:-1])
+                    returning = z["owner"] == c["reader"]
+                    assert returning == bool(c["drift"])
+                    metrics = dict(c["metrics"], frame=turn["metrics"]["frame"])
+                    yield dict(
+                        schedule=kind,
+                        uid=row["uid"],
+                        reader=c["reader"],
+                        step=c["step"],
+                        returning=returning,
+                        metrics=metrics,
+                        drift=c["drift"],
+                    )

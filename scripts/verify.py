@@ -10,10 +10,12 @@ from analysis.records import (
     AUX,
     BASIC,
     EVIDENCE,
+    LAYOUTS,
     LENGTHS,
     LIMITS,
     METHODS,
     MODELS,
+    REWRITES,
     ROOT,
     TASKS,
     N,
@@ -23,9 +25,10 @@ from analysis.records import (
     lookup_rows,
     paired_roles,
     read,
+    rewrite_rows,
     roles,
 )
-from src.spectral import audit
+from src.spectral import audit, output_zero, parity_audit
 
 
 def checksums(root):
@@ -175,6 +178,8 @@ def provenance(m, root):
     z = meta["width"]
     assert z["n"] == 4096 and z["experts"] == ["base", *roles(m)]
     assert z["ranks"] == [16 if m in ("q4", "q7") else 8] * len(roles(m))
+    layers, heads, _, dim = LAYOUTS[m]
+    assert (z["layers"], z["heads"], z["d"]) == (layers, heads, dim)
     assert len(z["records"]) == z["layers"] * z["heads"]
     assert meta["frames"][0]["shape"] == [z["layers"], z["heads"], z["d"], z["d"]]
     for i, r in enumerate(z["records"]):
@@ -229,11 +234,28 @@ def studies(m, root):
                         if t == 1:
                             assert step["metrics"]["frame"] == step["metrics"]["clean"]
             assert len(cases) == len(set(cases)) == 96
+        history = list(rewrite_rows(m, task, root))
+        assert len(history) == nt * 96 * 2
+        for z in history:
+            values = z["metrics"]
+            if z["step"] == 1:
+                assert not z["returning"]
+                assert values["chain8"] == values["archive8"]
+                assert values["chainD"] == values["archiveD"]
+            vals = np.array(list(values.values()))
+            assert vals.shape == (len(REWRITES), 3) and np.isfinite(vals).all()
+            assert (vals >= -1e-6).all() and (vals[:, 1:] <= 1.000001).all()
+            if z["returning"]:
+                assert set(z["drift"]) == set(REWRITES[:-1])
+                assert all(z["drift"][k] == 0 for k in ("raw", "archive8", "archiveD"))
+                assert all(np.isfinite(x) and x >= 0 for x in z["drift"].values())
         pairs = list(paired_roles(m, task, root))
         assert len(pairs) == (480 if task == "coqa" else 192)
         for a, b in pairs:
             x, y = a["attention"], b["attention"]
             assert abs(x["foreign"] - y["foreign"] - x["initial"]) < 2e-6
+    if m == "q7":
+        assert data["return-legs"]["edges"] == [["rag", "call"], ["tool", "call"]]
     assert data["lookup"]["meta"]["prefix_unchanged"]
     examples = list(lookup_rows(m, root))
     assert len(examples) == len({z["id"] for z in examples}) == 256
@@ -251,6 +273,7 @@ def studies(m, root):
         assert 4096 <= x["tokens"] < 16384 and x["question"] > 0
         assert x["methods"]["native"]["same"] and x["methods"]["native"]["kl"] == 0
         assert set(x["methods"]) == set(BASIC)
+    check_compilation(m, data)
     timing = data["time"]
     assert set(map(int, timing)) == set(LENGTHS)
     for k, r in timing.items():
@@ -263,6 +286,63 @@ def studies(m, root):
         assert r["cache_bytes"] == L * h * d * int(k) * 4 and r["map_bytes"] == 4 * L * h * d * (
             2 * d + 1
         )
+
+
+def check_compilation(m, data):
+    comp = data["compiled"]
+    assert comp["backbone"] == m and comp["prefix_unchanged"]
+    assert comp["input_sha256"] == data["width"]["sha256"]
+    assert len(comp["sizes"]) == 8 and sum(comp["sizes"]) == 512
+    assert comp["sites"] == comp["args"]["count"] * len(comp["sizes"]) == 64
+    expect = set(roles(m)[:3])
+    assert set(comp["experts"]) == expect
+    _, h, g, _ = LAYOUTS[m]
+    r = data["width"]["ranks"][0]
+    for x in comp["experts"].values():
+        assert x["ranks"] == sorted({r, r + 8 * h, r + 8 * g * h})
+        assert x["bytes"] > 0 and x["seconds"] > 0
+    stats = comp["comparison"]
+    assert all(x >= 0 and np.isfinite(x) for x in stats.values())
+    assert 0 <= stats["flip"] <= 1 and 0 <= stats["tv"] <= 1
+    assert np.isclose(stats["flip"] * comp["sites"], round(stats["flip"] * comp["sites"]))
+    if m == "q05":
+        assert comp["dtype"] == "torch.float32" and stats["tv"] < 1.0e-5
+        return
+    assert comp["dtype"] == "torch.bfloat16"
+    latency = data["peft-time"]
+    a = latency["args"]
+    assert latency["deterministic"] and latency["switch_prefix_verified"]
+    assert a["steps"] == 16 and a["reps"] == len(latency["replicates"]) == 11 and a["warm"] == 2
+    assert a["truncate"] is None and a["chunk"] == 2048
+    assert latency["writer"] == roles(m)[0] and latency["reader"] == roles(m)[2]
+    doc = min(data["document"], key=lambda x: abs(x["tokens"] - 8192))
+    assert doc["uid"] == latency["uid"] and doc["document"] == latency["document"]
+    assert doc["tokens"] == latency["n"] and doc["question"] == latency["question"]
+    methods = {"replay", "raw", "hooks", "compiled"}
+    for doc, trial in zip(data["document"], data["peft-documents"], strict=True):
+        assert all(doc[key] == trial[key] for key in ("uid", "document", "tokens", "question"))
+        assert trial["switch_prefix_verified"]
+        assert trial["args"]["device"] == "cuda" and trial["args"]["steps"] == 16
+        assert trial["args"]["chunk"] == 2048 and trial["args"]["truncate"] is None
+        assert trial["writer"] == "tool" and trial["reader"] == "rag"
+        assert set(trial["order"]) == set(trial["methods"]) == methods
+        ref = trial["methods"]["replay"]
+        assert ref["kl"] == ref["tv"] == ref["flip"] == 0 and ref["same"]
+        for rec in trial["methods"].values():
+            assert 0 <= rec["em"] <= rec["f1"] <= 1 and 1 <= rec["n"] <= 16
+            assert rec["kl"] >= -1.0e-6 and rec["tv"] <= 1.000001
+            assert rec["flip"] in (0, 1) and rec["same"] == (rec["digest"] == ref["digest"])
+            if rec["same"]:
+                assert not rec["flip"] and all(rec[q] == ref[q] for q in ["n", "stop", "em", "f1"])
+            v = rec["time"]
+            assert min(v.values()) > 0 and np.isclose(
+                v["total"], v["write"] + v["first"] + v["remaining"]
+            )
+    for row in latency["replicates"]:
+        assert set(row) == {"replay", "raw", "hooks", "compiled"}
+        for v in row.values():
+            assert min(v.values()) > 0 and set(v) == {"write", "first", "remaining", "total"}
+            assert np.isclose(v["total"], v["write"] + v["first"] + v["remaining"])
 
 
 def verify(root=EVIDENCE):
@@ -286,6 +366,8 @@ def verify(root=EVIDENCE):
     assert s("kl").shape == (4, 3, 512, 10)
     assert len({(task, uid) for task, ids in zip(TASKS, s.ids, strict=True) for uid in ids}) == 1536
     assert all(audit(transverse=flag)["timeline"][-1]["disjoint"] == 96 for flag in [False, True])
+    assert parity_audit()["widths"] == [65, 94]
+    assert output_zero()["timeline"][-1]["widths"] == [64, 96]
     print("Verified all hashes, fixed assignments, aggregates, paired studies and spectral examples.")
 
 

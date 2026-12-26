@@ -12,6 +12,8 @@ python -u scripts/lookup.py "$model"
 python -u scripts/intervene.py "$model" "${options[@]}"
 python -u scripts/pairfit.py "$model"
 python -u scripts/intervene.py "$model" --ordered "${options[@]}"
+if [[ "$model" = q7 ]]; then python -u scripts/pairfit.py q7 --return-legs; fi
+python -u scripts/rewrite.py "$model"
 python -u scripts/document.py "$model"
 python -u scripts/timing.py "$model"
 if [[ "$model" = q7 ]]; then
@@ -20,6 +22,7 @@ if [[ "$model" = q7 ]]; then
         python -u scripts/compiled.py q7 --save
     fi
     python -u scripts/peft_timing.py q7
+    python -u scripts/peft_documents.py q7
 else
     python -u scripts/compiled.py q05 --device cpu
 fi

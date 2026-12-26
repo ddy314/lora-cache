@@ -44,7 +44,7 @@ def test_rank_and_bias(groups, use_bias):
         fold_factors(wv, bv, wo, z.mat[0], z.bias[0], groups, 1)
 
 
-@pytest.mark.filterwarnings("ignore:.*lora_bias.*base layer.*")
+@pytest.mark.filterwarnings("ignore:.*lora_bias.*(base layer|has no bias).*")
 @pytest.mark.parametrize("family", ["llama", "qwen3"])
 def test_reload_and_switch_without_hooks(family, tmp_path):
     model = model_pair(family)

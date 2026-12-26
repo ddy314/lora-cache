@@ -172,12 +172,28 @@ def pack(model, source, target, primary_only=False):
                 meta[tag] = {t: read(path / tag / (t + ".json")) for t in TASKS}
             for tag in ["audited-dialogue", "audited-alternate"]:
                 meta[tag] = {t: batches(path / tag / t) for t in ("coqa", "bfcl")}
+            meta["rewrite"] = {}
+            for tag in ["audited-dialogue", "audited-alternate"]:
+                meta["rewrite"][tag] = {}
+                for task in ["coqa", "bfcl"]:
+                    src = path / "rewrite" / tag / task
+                    info = read(src / "manifest.json")
+                    files = sorted(src.glob("[0-9]*.json"))
+                    assert len(files) == info["groups"]
+                    batches_out = [read(f) for f in files]
+                    assert sum(len(z["rows"]) for z in batches_out) == info["count"] == 96
+                    meta["rewrite"][tag][task] = dict(meta=info, batches=batches_out)
             meta["lookup"] = batches(path / "lookup")
             meta["time"] = {p.stem: read(p) for p in sorted((path / "time").glob("*.json"))}
             meta["document"] = [read(p) for p in sorted((path / "document").glob("[01]-*.json"))]
             assert len(meta["document"]) == 64
         if model == "q7":
+            meta["return-legs"] = read(path / "return-legs.json")
             meta["peft-time"] = read(path / "peft-time.json")
+            meta["peft-documents"] = [
+                read(f) for f in sorted((path / "peft-documents").glob("[0-9]*.json"))
+            ]
+            assert len(meta["peft-documents"]) == 64
             for tag in ("long-sql", "long-sql2", "long-base"):
                 meta[tag] = generation(path, folder, model, tag)
     payload = json.dumps(meta, separators=(",", ":"), allow_nan=False, sort_keys=True).encode()

@@ -77,21 +77,25 @@ def test_odd_rank_obstruction_polynomials():
 
 def test_heterogeneous_spectra():
     from src.spectral import parity_audit
-    for ranks in ([1], [1,1,1,1], [2], [2,4,6,8], [1,4], [1,2,5,7], [3,3,3], [3,2,4,7]):
-        for d in [sum(ranks),sum(ranks)+3]:
-            result=parity_audit(ranks,d)
-            assert result["widths"][1]-result["widths"][0]==sum(ranks)-int(any(k%2 for k in ranks))
+
+    for ranks in ([1], [1, 1, 1, 1], [2], [2, 4, 6, 8], [1, 4], [1, 2, 5, 7], [3, 3, 3], [3, 2, 4, 7]):
+        for d in [sum(ranks), sum(ranks) + 3]:
+            result = parity_audit(ranks, d)
+            assert result["widths"][1] - result["widths"][0] == sum(ranks) - int(
+                any(k % 2 for k in ranks)
+            )
 
 
 def test_zero_output_and_shared_initial_factor():
-    from src.spectral import seven, output_zero
-    for i,x in enumerate(seven()):
-        np.testing.assert_array_equal(x.T,-x)
-        for j,y in enumerate(seven()):
-            np.testing.assert_array_equal(x.T@y+y.T@x,2*(i==j)*np.eye(8))
-    for m,d,k in [(1,16,1),(2,20,1),(4,64,1),(5,128,2),(7,16,1)]:
-        series=output_zero(m=m,d=d,repeats=k,steps=8)
-        assert series["gram_max"]<1e-11
-        assert series["timeline"][1]["widths"]==[d,d]
-        assert series["timeline"][-1]["widths"]==[d,d+8*m*k]
-        assert series["timeline"][0]["fit"]>series["timeline"][-1]["fit"]
+    from src.spectral import output_zero, seven
+
+    for i, x in enumerate(seven()):
+        np.testing.assert_array_equal(x.T, -x)
+        for j, y in enumerate(seven()):
+            np.testing.assert_array_equal(x.T @ y + y.T @ x, 2 * (i == j) * np.eye(8))
+    for m, d, k in [(1, 16, 1), (2, 20, 1), (4, 64, 1), (5, 128, 2), (7, 16, 1)]:
+        series = output_zero(m=m, d=d, repeats=k, steps=8)
+        assert series["gram_max"] < 1e-11
+        assert series["timeline"][1]["widths"] == [d, d]
+        assert series["timeline"][-1]["widths"] == [d, d + 8 * m * k]
+        assert series["timeline"][0]["fit"] > series["timeline"][-1]["fit"]

@@ -61,7 +61,8 @@ def collect(d, kind, edges, path):
     tables = {key: ({}, {}) for key in edges}
     for j, (x, pos, cut, valid) in enumerate(calibration(d, kind)):
         b, t = x.shape
-        data = {n: capture(d, n, x, pos) for n in experts(d.name)}
+        needed = {s for edge in edges for s in edge}
+        data = {n: capture(d, n, x, pos) for n in experts(d.name) if n in needed}
         c, s = [a.float() for a in d.positions(t)]
         if valid is not None:
             mask = (torch.arange(t, device=x.device) < cut[:, None])[:, None, :, None]
@@ -107,10 +108,21 @@ def main(a):
     for task in ["sql", "qa", "tool"]:
         r, ws = pairs(a.model, task)
         edges.extend((w, r) for w in ws)
+    report_name = "pairfit"
+    if a.return_legs:
+        if a.model != "q7":
+            raise ValueError("All three directions are already available on the small bank")
+        edges = [(w, "call") for w in ("rag", "tool")]
+        report_name = "return-legs"
     path = Path("tmp/pairs") / a.model
     path.mkdir(parents=True, exist_ok=True)
     d = Decoder(a.model, names)
+    existing = Path("results") / a.model / (report_name + ".json")
     report = {}
+    if existing.exists():
+        prev = json.loads(existing.read_text())
+        assert prev["edges"] == [list(x) for x in edges]
+        report = prev["seconds"]
     for kind in ["packed", "chat"]:
         if not all((path / f"{w}_{r}_tok_{kind}.safetensors").exists() for w, r in edges):
             report[kind] = collect(d, kind, edges, path)
@@ -128,10 +140,11 @@ def main(a):
             z[tag + "_bias"] = bias
         save_file(z, str(path / f"{w}_{r}.safetensors"))
         print(w, r, "done", flush=True)
-    emit(f"{a.model}/pairfit.json", dict(edges=edges, seconds=report))
+    emit(f"{a.model}/{report_name}.json", dict(edges=edges, seconds=report))
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("model")
+    p.add_argument("--return-legs", action="store_true")
     main(p.parse_args())

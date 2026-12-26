@@ -8,6 +8,7 @@ from analysis.records import (
     EVIDENCE,
     METHODS,
     MODELS,
+    REWRITES,
     TASKS,
     N,
     Study,
@@ -15,6 +16,7 @@ from analysis.records import (
     load_table,
     lookup_rows,
     paired_roles,
+    rewrite_rows,
 )
 
 REPS = 10000
@@ -189,6 +191,7 @@ def followup(model, root=EVIDENCE):
                 controls[task][k] = val
     return dict(
         owner={t: owner_effect(model, t, root) for t in ("coqa", "bfcl")},
+        rewrite={t: rewriting(model, t, root) for t in ("coqa", "bfcl")},
         lookup=retrieval,
         document=document,
         controls=controls,
@@ -269,4 +272,123 @@ def full(root=EVIDENCE):
         timing={m: seconds(m, root) for m in AUX},
         followup={m: followup(m, root) for m in AUX},
         longer=longer(root),
+        peft_docs=peft_documents(root),
     )
+
+
+def sensitivity(s):
+    """Check alternative weighting rules and distribution tails on the same cases."""
+    scores = {}
+    for name in METHODS:
+        kl = s("kl", name)
+        pooled = s("kl_sum", name).sum() / s("n", name).sum()
+        # Drop the highest five percent within each cell, per method.
+        cut = int(N * 0.95)
+        low = np.sort(kl, axis=2)[:, :, :cut]
+        scores[name] = dict(
+            weighted=float(pooled),
+            lower95=float(low.mean()),
+            p50=float(np.median(kl)),
+            p90=float(np.quantile(kl, 0.90)),
+            p99=float(np.quantile(kl, 0.99)),
+            first=float(s("first_kl", name).mean()),
+            worst=float(kl.max()),
+            mean=float(kl.mean()),
+        )
+    diff = s("kl", "raw") - s("kl", "frame")
+    leave_one_out = (diff.sum() - diff) / float(diff.size - 1)
+    return dict(
+        metrics=scores,
+        win=float((diff > 0).mean()),
+        ties=float((diff == 0).mean()),
+        median_gain=float(np.median(diff)),
+        loo_min=float(leave_one_out.min()),
+        loo_max=float(leave_one_out.max()),
+        cell_means=diff.mean(axis=2).tolist(),
+        leave_bank_out=[float(np.delete(diff, i, axis=0).mean()) for i in range(len(s.models))],
+    )
+
+
+def rewriting(model, task, root=EVIDENCE):
+    rows = list(rewrite_rows(model, task, root))
+    groups = {
+        "first": [x for x in rows if x["step"] == 1],
+        "other": [x for x in rows if x["step"] > 1 and not x["returning"]],
+        "return": [x for x in rows if x["returning"]],
+        "all": rows,
+    }
+    results = {}
+    rng = np.random.default_rng(SEED)
+    for kind, items in groups.items():
+        # Each dialogue contributes the same number of measurements per group.
+        u, indices, n = np.unique([x["uid"] for x in items], return_inverse=True, return_counts=True)
+        assert n.min() == n.max() and len(u) == 96
+        vals = np.asarray([[x["metrics"][tag] for tag in REWRITES] for x in items])
+        sums = np.zeros((len(u), *vals.shape[1:]))
+        np.add.at(sums, indices, vals)
+        means = sums / n[:, None, None]
+        samples = weights(rng, u) @ means[:, :, 0]
+        y = means.mean(0)
+        kl = {key: estimate(y[j, 0], samples[:, j]) for j, key in enumerate(REWRITES)}
+        change = {
+            key: estimate(y[j, 0] - y[-1, 0], samples[:, j] - samples[:, -1])
+            for j, key in enumerate(REWRITES[:-1])
+        }
+        results[kind] = dict(
+            n=len(items),
+            kl=kl,
+            minus_frames=change,
+            tv=dict(zip(REWRITES, y[:, 1].tolist(), strict=True)),
+            flip=dict(zip(REWRITES, y[:, 2].tolist(), strict=True)),
+        )
+    z = groups["return"]
+    results["drift"] = {k: float(np.mean([x["drift"][k] for x in z])) for k in REWRITES[:-1]}
+    # Show both schedules separately, so a return on one cannot mask an inheritance on the other.
+    results["steps"] = {}
+    for sched in ("audited-dialogue", "audited-alternate"):
+        steps = []
+        for t in range(1, max(x["step"] for x in rows) + 1):
+            block = [x for x in rows if x["schedule"] == sched and x["step"] == t]
+            assert len(block) == 96 and len({x["returning"] for x in block}) == 1
+            a = np.asarray([[x["metrics"][tag][0] for tag in REWRITES] for x in block])
+            steps.append(
+                dict(
+                    returning=block[0]["returning"],
+                    step=t,
+                    kl=dict(zip(REWRITES, a.mean(0).tolist(), strict=True)),
+                )
+            )
+        results["steps"][sched] = steps
+    return results
+
+
+def peft_documents(root=EVIDENCE):
+    rows = aux("q7", root)["peft-documents"]
+    order = ("replay", "raw", "hooks", "compiled")
+    rng = np.random.default_rng(SEED)
+    result = {}
+    for n, sub in [("all", rows), ("short", rows[:32]), ("long", rows[32:])]:
+        results = {}
+        for metric in ("kl", "tv", "flip", "same", "f1", "em", "first", "total"):
+
+            def value(x, k):
+                r = x["methods"][k]
+                return r["time"][metric] if metric in ("first", "total") else r[metric]
+
+            vals = np.array([[value(x, k) for k in order] for x in sub], dtype=float)
+            if metric in ("first", "total"):
+                ratios = vals[:, 0, None] / vals
+                results[metric] = {
+                    k: np.quantile(vals[:, i], [0.5, 0.25, 0.75]).tolist() for i, k in enumerate(order)
+                }
+                results[metric + "_ratio"] = {
+                    k: np.quantile(ratios[:, i], [0.5, 0.25, 0.75]).tolist() for i, k in enumerate(order)
+                }
+            else:
+                w = weights(rng, np.arange(len(sub)))
+                results[metric] = dict(zip(order, vals.mean(0).tolist(), strict=True))
+                for j in [2, 3]:
+                    diff = vals[:, j] - vals[:, 1]
+                    results[metric][order[j] + "_minus_raw"] = estimate(diff.mean(), w @ diff)
+        result[n] = results
+    return result

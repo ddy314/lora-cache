@@ -23,7 +23,7 @@ def elapsed(sync, start):
 
 
 @torch.inference_mode()
-def measure(lm, frames, prefix, cue, kind, a, verify):
+def measure(lm, frames, prefix, cue, kind, a, verify, *, first_logits=None):
     device = prefix.device
     sync = torch.cuda.synchronize if device.type == "cuda" else (lambda: None)
     writer, reader = ("f0", "f1") if kind == "compiled" else ("n0", "n1")
@@ -75,7 +75,8 @@ def measure(lm, frames, prefix, cue, kind, a, verify):
             pos = 0
             for chunk in prefix.split(a.chunk, dim=1):
                 append(chunk, reader)
-        token = append(cue, reader).argmax(-1, keepdim=True)
+        logits = append(cue, reader)
+        token = logits.argmax(-1, keepdim=True)
         first, t2 = elapsed(sync, t1)
         output = [token]
         for _ in range(1, a.steps):
@@ -86,10 +87,12 @@ def measure(lm, frames, prefix, cue, kind, a, verify):
         if verify and kind != "replay":
             ensure_unchanged(cache, prior)
         emitted = torch.cat(output, dim=1)
+        if first_logits is not None:
+            first_logits[kind] = logits
     return dict(write=write, first=first, remaining=rest, total=write + first + rest), emitted
 
 
-def run(a):
+def setup(a):
     path = Path("tmp/models") / a.model
     names = experts(a.model)
     w, r = names[0], names[2]
@@ -110,6 +113,11 @@ def run(a):
         for i, s in enumerate([w, r])
     }
     tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
+    return lm, frames, tok, w, r
+
+
+def run(a):
+    lm, frames, tok, w, r = setup(a)
     pool = [entry for group in documents(tok) for entry in group]
     uid, doc, x, y, _ = min(pool, key=lambda entry: abs(len(entry[2]) - 8192))
     if a.truncate:
