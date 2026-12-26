@@ -167,7 +167,7 @@ def batches(folder):
     return dict(meta=meta, batches=result)
 
 
-def pack(model, source, target, primary_only=False):
+def pack(model, source, target, primary_only=False, *, seed_study=None):
     path = source / model
     folder = target / model
     meta = {"main": generation(path, folder, model)}
@@ -178,6 +178,12 @@ def pack(model, source, target, primary_only=False):
             meta["train"] = {s: read(path / "train" / (s + ".json")) for s in roles(model)}
         meta["diagnostics"] = {p.stem: read(p) for p in sorted((path / "diagnostics").glob("*.json"))}
         if model in AUX:
+            for tag in ["audited-dialogue", "audited-alternate"]:
+                meta[tag] = {t: batches(path / tag / t) for t in ("coqa", "bfcl")}
+        if seed_study is not None:
+            assert model == "q05"
+            assert all(u["args"]["seed"] == seed_study for u in meta["train"].values())
+        elif model in AUX:
             meta["ceiling"] = generation(path, folder, model, "ceiling")
             for key in ("compiled", "compiled64", "compression"):
                 meta[key] = read(path / (key + ".json"))
@@ -185,8 +191,6 @@ def pack(model, source, target, primary_only=False):
             meta["pairfit"] = read(path / "pairfit.json")
             for tag in ["intervene", "ordered", "limited", "capacity"]:
                 meta[tag] = {t: read(path / tag / (t + ".json")) for t in TASKS}
-            for tag in ["audited-dialogue", "audited-alternate"]:
-                meta[tag] = {t: batches(path / tag / t) for t in ("coqa", "bfcl")}
             meta["rewrite"] = {}
             for tag in ["audited-dialogue", "audited-alternate"]:
                 meta["rewrite"][tag] = {}
@@ -236,9 +240,12 @@ if __name__ == "__main__":
     ap.add_argument(
         "--primary-only", action="store_true", help="Use a separate output directory for incomplete runs"
     )
+    ap.add_argument("--seed-study", type=int, choices=(2203, 3203, 4203))
     a = ap.parse_args()
-    if a.primary_only and a.out.resolve() == EVIDENCE:
+    if a.seed_study is not None and (a.models != ["q05"] or a.primary_only):
+        ap.error("--seed-study requires --models q05 and the paired dialogues")
+    if (a.primary_only or a.seed_study is not None) and a.out.resolve() == EVIDENCE:
         ap.error("Select --out for an incomplete run")
     for name in a.models:
-        pack(name, a.source, a.out, a.primary_only)
+        pack(name, a.source, a.out, a.primary_only, seed_study=a.seed_study)
     write_manifest(a.out)

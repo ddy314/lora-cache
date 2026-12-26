@@ -165,6 +165,8 @@ def project():
         "evidence/SHA256SUMS",
         "replications/retrained/SHA256SUMS",
         "replications/frozen/SHA256SUMS",
+        *[f"replications/seed-{seed}/SHA256SUMS" for seed in (2203, 3203, 4203)],
+        "reports/training-seeds.json",
         "reports/replications.json",
         "reports/estimates.json",
         "reports/outcomes.csv",
