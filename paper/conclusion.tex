@@ -1,0 +1,31 @@
+\section{Discussion}
+
+The assistant in our opening example can read the report once
+and let the SQL expert use the same cache. It can then return to
+the report with the query result in hand. What survives these
+switches is a local guarantee. A writer can recover its own values, and a
+reader can translate an entire mixture in one operation. What a
+different network would have written remains an estimation problem.
+
+This distinction suggests a practical choice. When reproducing the
+exact output is essential, replay remains the reference. When the
+prefix is already in memory and the next expert is unknown, shared
+coordinates offer a way to preserve more of the expert's behavior
+without touching the past. If the application can afford an additional
+base pass, that option deserves a direct comparison on its intended
+readers. In all three cases the expert itself must be evaluated against
+the task. The SQL results show why.
+
+Our experiments cover fixed adapters on a common backbone. The
+value maps leave the keys untouched, and a different tokenizer or
+attention layout would require a different interface. All experts
+in our setting have permission to read the same conversation.
+Deployments must preserve access controls and track the origin
+of each block across sessions \citep{provenance}. The latency
+measurements concern one active request with resident adapters.
+Scheduling and memory traffic across concurrent requests remain
+open systems questions.
+
+\section*{Use of AI tools}
+ChatGPT and Codex assisted with the research design, mathematical
+derivations, implementation, experiments, analysis, figures and writing.

@@ -1,0 +1,33 @@
+{
+  "crowded_labels": [],
+  "data_signature": "c771bb37b66bfd19344f9ea5fd5c1604c0e067125eff77a084a9a28064097037",
+  "dead_margins_mm": {
+    "bottom": 3.0,
+    "left": 0.8,
+    "right": 1.5,
+    "top": 1.1
+  },
+  "fallback_fonts": [],
+  "fonts_used": [
+    "CBANHW+Arial-BoldMT",
+    "FYQLFU+ArialMT"
+  ],
+  "ok": true,
+  "outputs": {
+    "pdf": "geometry.pdf",
+    "png": "geometry.png",
+    "svg": "geometry.svg"
+  },
+  "outside_text": [],
+  "overlaps": [],
+  "pdf_path": "geometry.pdf",
+  "pymupdf_available": true,
+  "sha256": {
+    "geometry.pdf": "1118a44fc6e5f12c173c24903739cc929946c46aef76da9c2a3ccada05243b47",
+    "geometry.png": "470b877931162538b48cc6c28f26b86e2b2c30c2ec53e5d4c1f7160bde7bd620",
+    "geometry.svg": "544d64ae615c26575a877436932c88faeb07f01a8db034a0fc4ccee191b8ff9e"
+  },
+  "unicode_issues": [],
+  "verbose_labels": [],
+  "warnings": []
+}

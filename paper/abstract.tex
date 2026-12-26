@@ -1,0 +1,24 @@
+An agent may finish reading a long document before it knows
+which expert will answer the next question. Can that expert take
+over the existing key--value cache? For LoRA adapters on a shared
+language model we introduce \emph{value frames}. Each writer stores values
+in shared coordinates. Each reader translates just the weighted
+sum returned by attention, even when many experts contributed.
+Switching leaves all past entries untouched.
+We characterize the minimum width for exact reads under arbitrary
+attention weights. Two LoRA banks can require 64 and 96 coordinates
+per head even when all corresponding linear combinations of their
+projections have identical singular values throughout a least-squares
+training run. For existing adapters we fit each frame independently
+against the base on unlabeled text.
+Across 6,144 handoffs on four backbones, frames reduce mean
+next-token KL divergence from a fresh run of the reader by
+\KLgap\% relative to direct reuse. Exact answer agreement rises
+from \rawMatch\% to \frameMatch\%. Changing only the first writer
+shows that the gain is larger when the reader inherits the opening
+passage. Closer agreement can also preserve mistakes, as we find
+on SQL. For an \peftTokens-token document and a 7B model on one L4,
+compiling the frames into standard PEFT adapters cuts median time
+from handoff to first token from \peftReplay{} to \peftFrame{}\,ms.
+Including the initial read and 16 output tokens, the speedup is
+\peftTotalRatio{}$\times$.

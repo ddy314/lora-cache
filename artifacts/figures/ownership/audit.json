@@ -1,0 +1,33 @@
+{
+  "crowded_labels": [],
+  "data_signature": "d393b47fc6156fc68ef142efd796cdbb52aa2362e15db7a8a310fd74c23eaef2",
+  "dead_margins_mm": {
+    "bottom": 3.1,
+    "left": 0.8,
+    "right": 1.7,
+    "top": 1.1
+  },
+  "fallback_fonts": [],
+  "fonts_used": [
+    "FGDFVJ+Arial-BoldMT",
+    "GHMNZJ+ArialMT"
+  ],
+  "ok": true,
+  "outputs": {
+    "pdf": "ownership.pdf",
+    "png": "ownership.png",
+    "svg": "ownership.svg"
+  },
+  "outside_text": [],
+  "overlaps": [],
+  "pdf_path": "ownership.pdf",
+  "pymupdf_available": true,
+  "sha256": {
+    "ownership.pdf": "60c75fe95bd9b14eafd50e9f46cdac56d120c40c5b29da3717d7c4bb6ce42f2b",
+    "ownership.png": "e062ee84797bfe8eec3245175a6449dd3fc36fd185c4e99ea10e1f0a57788c23",
+    "ownership.svg": "e3913707bad12f114ba9e0d87dd15caa46508c32c6e83872261182986cb7d652"
+  },
+  "unicode_issues": [],
+  "verbose_labels": [],
+  "warnings": []
+}

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One KV Cache for Many LoRA Experts · Results</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --fg:var(--foreground,light-dark(#1a2a30,#e9f1f2));
+  --quiet:var(--muted-foreground,light-dark(#596972,#9baeb6));
+  --edge:var(--border,light-dark(#d7e2e1,#34494e));
+  --ink:var(--chart-2,light-dark(#066664,#52cbbd));
+  --soft:color-mix(in srgb,var(--ink) 10%,transparent);
+  --bar:color-mix(in srgb,var(--ink) 45%,transparent);
+  --neutral:color-mix(in srgb,var(--quiet) 72%,transparent);
+  --base:var(--background,light-dark(white,#141c20));
+  --nums:var(--font-mono,ui-monospace,Consolas,monospace);
+  --curve:var(--radius,7px);
+}
+* {box-sizing:border-box}
+body {margin:0;color:var(--fg);font:14px/1.54 var(--font-sans,system-ui,"Noto Sans CJK SC",sans-serif)}
+main {max-width:860px;margin:0 auto;container-type:inline-size}
+button,select {font:inherit;color:inherit;cursor:pointer}
+button {padding:6px 11px;border:0;color:var(--quiet);background:none;border-radius:var(--curve);font-weight:520}
+button[aria-pressed=true] {color:var(--ink);background:var(--soft);font-weight:680}
+button:hover {color:var(--ink)}
+:focus-visible {outline:2px solid var(--ring,var(--ink));outline-offset:2px}
+nav,.choices,.filters,.legend,.summary {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+nav {border-bottom:1px solid var(--edge);padding:2px 0 10px}
+#locale {margin-left:auto;font-size:12px;padding:5px}
+.filters {padding-top:12px;justify-content:space-between}
+.choices {gap:1px}
+.choices button,select {padding:5px 8px;font-size:12.5px}
+select {background:transparent;border:1px solid var(--edge);border-radius:var(--curve);max-width:100%}
+option {background:var(--base)}
+.summary {justify-content:space-between;align-items:flex-end;padding:14px 0 8px}
+.summary strong {font-size:15px;font-weight:680;letter-spacing:-.01em}
+.summary span,.note,.legend {font-size:12.5px;color:var(--quiet)}
+.legend {gap:16px;margin:3px 0 12px}
+.legend span {display:inline-flex;align-items:center;gap:6px}
+.dot {display:inline-block;background:var(--base);border:2px solid var(--quiet);height:10px;width:10px;border-radius:50%}
+.dot.new {background:var(--ink);border:1px solid var(--base);border-radius:1px;transform:rotate(45deg)}
+.chart {display:grid;grid-template-columns:104px minmax(70px,1fr) minmax(40px,auto) minmax(40px,auto);
+  column-gap:14px;align-items:center;font-variant-numeric:tabular-nums;padding-bottom:10px}
+.chart .label {font-weight:610;font-size:14px}
+.chart .label small {font-size:11px;display:block;font-weight:450;line-height:1.1;color:var(--quiet)}
+.chart .row {display:contents}
+.tick span:last-child {transform:translateX(-100%)}
+.chart .head .dot {display:none}
+.band {height:48px;position:relative;background:linear-gradient(to right,var(--edge) 1px,transparent 1px) 0 0 / 25% 100%;border-right:1px solid var(--edge)}
+.band i,.band .dot {position:absolute;top:50%}
+.band .dot {margin-top:-5px;margin-left:-5px}
+.band i {height:4px;margin-top:-2px;border-radius:3px;background:var(--bar)}
+.tick {font:11px/1.3 var(--nums);color:var(--quiet);height:22px;position:relative}
+.tick span {position:absolute;transform:translateX(-50%)}
+.number {font:13px/1.4 var(--nums);text-align:right;color:var(--quiet)}
+.number b {color:var(--ink)}
+.chart .head {font-family:inherit;line-height:1.15;font-size:11px;font-weight:600;text-align:right;padding-bottom:6px;color:var(--quiet)}
+.readout {font-size:13.5px;padding:10px 0 4px;border-top:1px solid var(--edge)}
+.readout b {color:var(--ink);font-weight:670}
+.note {margin:6px 0 0}
+@container(max-width:520px) {
+  .chart {grid-template-columns:73px 1fr minmax(34px,auto) minmax(34px,auto);column-gap:9px}
+  .chart .label {font-size:12.5px}
+  .chart .label small {font-size:10px}
+  .chart .head .dot {display:inline-block;margin-right:12px}
+  .chart .head .name {display:none}
+  .tick span:nth-child(even) {display:none}
+  .chart .number {padding-left:3px}
+  .band {height:43px}
+  .number {font-size:12px}
+  .tick {font-size:10px}
+  nav {gap:2px}
+  nav button {font-size:12.5px;padding:6px 7px}
+  .choices button,select {font-size:12px;padding:5px 7px}
+  .summary strong {font-size:14px}
+  .summary {padding-top:10px}
+  .filters {gap:10px;padding-top:10px}
+  .legend {margin-bottom:9px}
+}
+@container (max-width:590px) {
+  nav .choices {display:grid;flex:1;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+  nav .choices button {padding:5px 3px;white-space:nowrap}
+  #locale {align-self:center}
+}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Results" id="nav"></nav>
+<div id="filters" class="filters"></div>
+<section aria-live="polite" aria-atomic="true" id="stage"></section>
+</main>
+<script id="measures" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const d=JSON.parse(document.getElementById("measures").textContent);
+const $=id=>document.getElementById(id);
+const s={en:location.hash==="#en",view:"match",task:"all",metric:"same",ref:"raw",corpus:"coqa",comparison:"live",clock:"job",panel:"rejected",find:"any",model:"q05",stat:"kl",reader:"sql",sqlGrade:"score"};
+const tx=(cn,en)=>s.en?en:cn;
+const fmt=(x,n=1)=>Number(x).toFixed(n);
+const avg=v=>v.reduce((a,b)=>a+b,0)/v.length;
+const block=(title,subtitle)=>'<div class="summary"><strong>'+title+'</strong><span>'+subtitle+'</span></div>';
+const notes=(a,b)=>'<div class="readout">'+a+'</div><p class="note">'+b+'</p>';
+function group(name,options) {
+  return '<div class="choices">'+Object.keys(options).map(k=>'<button type="button" data-key="'+name+'" data-value="'+k+'" aria-pressed="'+(s[name]===k)+'">'+options[k]+'</button>').join("")+'</div>';
+}
+function menu(name,options,desc) {
+  return '<select aria-label="'+desc+'" data-key="'+name+'">'+Object.keys(options).map(k=>'<option value="'+k+'" '+(s[name]===k?"selected":"")+'>'+options[k]+'</option>').join("")+'</select>';
+}
+function draw(rows,leg0,leg1,digits=1,top=0) {
+  const max=Math.max(...rows.flatMap(r=>r.slice(2)));
+  if(!top) {
+    const u=10**Math.floor(Math.log10(max/4||1));
+    top=Math.ceil(max*1.075/(u*4))*u*4 || 1;
+  }
+  let out='<div class="legend"><span><b class="dot"></b>'+leg0+'</span><span><b class="dot new"></b>'+leg1+'</span></div>';
+  const a=Array.from({length:5},(_,i)=>'<span style="left:'+(i*25)+'%">'+Number(fmt(i*top/4,2))+'</span>').join("");
+  const heading=(name,cls)=>'<div class="head" role="columnheader" aria-label="'+name+'"><span class="name">'+name+'</span><b class="dot '+cls+'" aria-hidden="true"></b></div>';
+  out+='<div class="chart" role="table"><div class="row" role="row"><div role="columnheader" aria-label="'+tx("条件","Condition")+'"></div><div class="tick" aria-hidden="true">'+a+'</div>'+heading(leg0,"")+heading(leg1,"new")+'</div>';
+  for (const [label,sub,u,v] of rows) {
+    const p=100*u/top,q=100*v/top;
+    out+='<div class="row" role="row"><div class="label" role="rowheader">'+label+'<small>'+sub+'</small></div><div class="band" aria-hidden="true"><i style="left:'+Math.min(p,q)+'%;width:'+Math.abs(p-q)+'%"></i><span class="dot" style="left:'+p+'%"></span><span class="dot new" style="left:'+q+'%"></span></div><div class="number" role="cell">'+fmt(u,digits)+'</div><div class="number" role="cell"><b>'+fmt(v,digits)+'</b></div></div>';
+  }
+  return out+'</div>';
+}
+function main() {
+  const metric=s.metric;
+  const tasks={all:tx("全部","All"),tool:tx("工具","Tools"),sql:"SQL",qa:tx("问答","QA")};
+  if(metric==="score") {delete tasks.all;if(s.task==="all")s.task="sql";}
+  const labels={raw:tx("直接复用","Raw"),tail32:tx("重算末 32","Last 32"),matched:tx("逐词拟合","Token fit"),
+    r8:tx("仅连续文本","Packed"),pre:tx("重新投影","Reproject"),neutral:tx("基础模型","Base"),
+    rebase:tx("基础模型再投影","Base + proj."),native:tx("完整重跑","Replay")};
+  const metrics={same:tx("完整输出一致率","Exact agreement"),kl:tx("下一词 KL","Next-token KL"),
+    score:tx("任务得分","Task score"),tv:tx("总变差距离","Total variation"),flip:tx("首选词分歧","Argmax disagreement")};
+  $("filters").innerHTML=group("task",tasks)+menu("metric",metrics,tx("指标","Metric"))+menu("ref",labels,tx("对照","Comparator"));
+  const factor=metric==="kl"?1000:100;
+  const use=s.task==="all"?["tool","sql","qa"]:[s.task];
+  const rows=d.models.map(m=>{
+    const stat=k=>avg(use.map(t=>d.cells[m.id][t][k][metric]))*factor;
+    return [m.size,m.name,stat(s.ref),stat("frame")];
+  });
+  const left=avg(rows.map(x=>x[2])),right=avg(rows.map(x=>x[3]));
+  const how=metric==="kl"?tx("毫纳特，越低越好","millinats, lower is better"):
+    metric==="score"?tx("满分 100","out of 100"):
+    metric==="same"?tx("百分比，越高越好","%, higher is better"):tx("百分比，越低越好","%, lower is better");
+  const name=metric==="score"?({tool:tx("参数和函数均正确","Call correctness"),sql:tx("SQL 执行正确率","Execution accuracy"),qa:tx("答案 F1","Answer F1")})[s.task]:metrics[metric];
+  const pp=metric==="kl"?tx(" 毫纳特"," millinats"):tx(" 个百分点"," pp");
+  const n=rows.length*512*use.length;
+  const result=tx("四个模型等权平均","Average over backbones")+' <b>'+fmt(left,2)+' → '+fmt(right,2)+'</b> · '+(right>left?"+":"")+fmt(right-left,2)+pp;
+  let detail=tx("每一组都与接收专家重读全文后的输出比较。","Each method is compared with a full replay by the receiving expert.");
+  if(metric==="score")detail=tx("按各自生成的答案评分。更接近专家不保证任务得分更高。","We score each free generation against the task reference. A closer imitation can also preserve a mistake.");
+  if(s.task==="all" && metric==="kl" && s.ref==="raw")detail=tx("按请求配对，重复抽样一万次。KL 相对降幅的 95% 区间为 ","The paired 95% interval for the relative reduction in KL from 10,000 resamples is ")+fmt(d.primary[1]*100)+"% – "+fmt(d.primary[2]*100)+"%.";
+  if(["neutral","rebase"].includes(s.ref))detail+=tx(" 基础模型对照需要另算一份历史。"," The base condition uses a separate prefill.");
+  $("stage").innerHTML=block(name+" · "+how,tx(n.toLocaleString("en-US")+" 次交接",n.toLocaleString("en-US")+" handoffs"))+
+    draw(rows,labels[s.ref],tx("共享坐标","Frames"),metric==="kl"||metric==="tv"||metric==="flip"?2:1,metric==="same"||metric==="score"?100:0)+notes(result,detail);
+}
+
+
+function owners(){
+  const mode=s.corpus;
+  $("filters").innerHTML=group("corpus",{coqa:"CoQA",bfcl:"BFCL"})+
+    group("comparison",{live:tx("全程","Live"),read:tx("只改这轮","Current read"),history:tx("只改过去","History")});
+  const rows=[];
+  for(const m of ["q05","q7"]) {
+    if(s.comparison!=="live" && !d.history[m]) continue;
+    const entry=d.owner[m][mode];
+    for (const tag of ["foreign","local"]) {
+      const z=entry[tag], h=d.history[m]?.[mode][tag];
+      let initial=z.raw, final=z.frame;
+      if(s.comparison==="read"){
+        initial=(h.RR[0]+h.RF[0])/2; final=(h.FR[0]+h.FF[0])/2;
+      }else if(s.comparison==="history"){
+        initial=(h.RR[0]+h.FR[0])/2; final=(h.RF[0]+h.FF[0])/2;
+      }
+      rows.push([(m==="q05"?"0.5B":"7B")+" · "+(tag==="local"?tx("自己","Own"):tx("他人","Other")),
+        tx("外来注意力 ","Other ")+fmt(100*z.foreign)+"%",1000*initial,1000*final]);
+    }
+  }
+  if(s.comparison!=="live"){
+    const now=s.comparison==="read";
+    const impact=d.history.q05[mode].local[s.comparison];
+    const title=now?tx("固定过去，改变当前读法","Change the current read"):tx("固定当前读法，改变过去","Change the earlier handoffs");
+    const phrase=tx("0.5B 回到自己写入的文本时，KL 降幅为 ","KL reduction on a 0.5B return ")+
+      "<b>"+fmt(1000*impact[0],2)+"</b>"+tx(" 毫纳特"," millinats")+" (95% CI "+fmt(1000*impact[1],2)+" – "+fmt(1000*impact[2],2)+").";
+    const detail=now?tx("同样的历史分别用两种方法读取，再对两段历史取平均。每组 96 段对话。","Read each saved trajectory with both rules and average over trajectories. Each corpus has 96 dialogues."):
+      tx("保留两种方法各自写下的历史，固定当前读法比较它们，再对两种读法取平均。负值表示误差增大。","Compare both histories under the same rule and average over read rules. A negative reduction means more error.");
+    $("stage").innerHTML=block(title,tx("毫纳特，越低越好","millinats, lower is better"))+
+      draw(rows,tx("直接复用","Raw"),tx("共享坐标","Frames"),2)+notes(phrase,detail);
+    return;
+  }
+  const gain=d.owner.q7[mode].interaction;
+  const result=tx("7B 把开头的写入者从自己换成另一位专家，KL 降幅的变化为 ","On 7B the reduction in KL changes by ")+
+        "<b>"+fmt(1000*gain[0],2)+"</b>"+tx(" 毫纳特"," millinats when the initial writer changes from self to another role")+
+        " (95% CI "+fmt(1000*gain[1],2)+" – "+fmt(1000*gain[2],2)+").";
+  $("stage").innerHTML=block(tx("只改变第一位写入者","Change only the first writer"),tx("毫纳特，越低越好","millinats, lower is better"))+
+    draw(rows,tx("直接复用","Raw"),tx("共享坐标","Frames"),2)+notes(result,tx(
+      "每个模型 96 组对话。后续角色和文本固定。外来注意力指接收者在完整重跑时分给其他角色写入位置的注意力占比。",
+      "96 conversations per model. Text and later roles stay fixed. Other denotes replay attention on positions attributed to other writers."));
+}
+function feedback() {
+  $("filters").innerHTML=group("panel",{rejected:tx("首次被拒","First rejected"),accepted:tx("首次成功","First accepted"),all:tx("全部问题","All attempts")})+
+    menu("find",{any:tx("找到支持页","Find evidence"),em:tx("答案正确","Exact answer"),f1:tx("答案 F1","Answer F1")},tx("指标","Metric"));
+  const rows=[];
+  for(const m of ["q05","q7"]) {
+    for(const [id,tag] of [["initial",tx("初测","Initial")],["new",tx("复验","New")]]){
+      if(!d.recovery[m][id]) continue;
+      const z=d.recovery[m][id][s.panel];
+      rows.push([(m==="q05"?"0.5B":"7B")+" · "+tag,tx("问题数 ","n = ")+z.n,100*z[s.find].raw,100*z[s.find].frame]);
+    }
+  }
+  const x=d.recovery.q7.initial[s.panel],y=x[s.find],delta=y.change;
+  const title=s.find==="any"?tx("至少取回一页支持证据","At least one supporting page"):
+    s.find==="em"?tx("最终答案精确匹配","Exact final answer"):tx("最终答案的词元 F1","Final answer F1");
+  const units=s.find==="f1"?tx("分"," points"):tx(" 个百分点"," pp");
+  const info=tx("7B 初测","Initial 7B questions")+" · "+(y.counts?y.counts.raw+" / "+x.n+" → "+y.counts.frame+" / "+x.n+" · ":"")+
+       "<b>"+(delta[0]>0?"+":"")+fmt(100*delta[0],2)+units+"</b> (95% CI "+fmt(100*delta[1],2)+" – "+fmt(100*delta[2],2)+").";
+  $("stage").innerHTML=block(title+" · "+(s.find==="f1"?tx("满分 100","out of 100"):"%"),"HotpotQA")+
+    draw(rows,tx("直接复用","Raw"),tx("共享坐标","Frames"),1)+notes(info,tx(
+    "从 10 个标题中选两次。第一轮的请求和回复对各方法完全相同。首次请求被拒后，只剩一次找证据的机会。两组各初测 256 题，另给 0.5B 组 512 道新题。",
+    "Two attempts with ten titles. The first request and reply are shared across methods. A rejection leaves one chance to get evidence. Both models receive 256 questions. A separate set of 512 goes to 0.5B."));
+}
+function sqlBudget() {
+  const db=d.sql[s.reader],metric=s.sqlGrade;
+  const names={score:tx("执行正确率","Execution accuracy"),valid:tx("可执行比例","Executable query"),
+    eos:tx("正常结束比例","Reached end token"),same:tx("完整输出一致率","Exact agreement"),
+    overlap:tx("按底座表现分组","Base and reader")};
+  $("filters").innerHTML=group("reader",{sql:tx("SQL 专家 1","SQL expert 1"),sql2:tx("SQL 专家 2","SQL expert 2")})+
+    menu("sqlGrade",names,tx("评分","Grade"));
+  if(metric==="overlap"){
+    const strata=d.overlap.filter(x=>x.reader===s.reader);
+    const lbl=(b,r)=>b?(r?tx("都答对","Both pass"):tx("仅底座对","Base only")):
+      (r?tx("仅专家对","Expert only"):tx("都答错","Both fail"));
+    const rows=strata.map(x=>[lbl(x.base,x.replay),"n = "+x.n,100*x.raw/x.n,100*x.frame/x.n]);
+    const a=strata.find(x=>x.base===1 && x.replay===0);
+    const desc=tx("底座答对、专家完整重跑答错的 "+a.n+" 题中，直接复用修正了 <b>"+a.raw+"</b> 题，共享坐标修正了 <b>"+a.frame+"</b> 题。",
+      "Of the "+a.n+" queries the base solved and the expert missed on replay, raw reuse fixed <b>"+a.raw+"</b> and frames fixed <b>"+a.frame+"</b>.");
+    const note=tx("在上限 256 词元的实验里，先看底座和专家各自独立作答的结果，再比较组内交接后的执行正确率。分组只用于事后分析。",
+      "At 256 tokens, group by the execution results of the base and the expert running separately. Compare transfer accuracy within each group. This breakdown is retrospective.");
+    $("stage").innerHTML=block(tx("组内执行正确率 (%)","Execution accuracy by group (%)"),"Spider · Qwen2.5 7B")+
+        draw(rows,tx("直接复用","Raw"),tx("共享坐标","Frames"),1,100)+notes(desc,note);
+    return;
+  }
+  const low=db["short_"+metric],high=db[metric];
+  const rows=[["native",tx("完整重跑","Replay")],["raw",tx("直接复用","Raw")],["frame",tx("共享坐标","Frames")]]
+    .map(([k,name])=>[name,"7B",low[k]*100,high[k]*100]);
+  if(metric!=="same")rows.unshift([tx("基础模型","Base"),tx("无适配器","No adapter"),
+    100*d.sql.base["short_"+metric].native,100*d.sql.base[metric].native]);
+  const show=ci=>"<b>"+fmt(100*ci[0],2)+"</b> ["+fmt(100*ci[1],2)+", "+fmt(100*ci[2],2)+"]";
+  const delta=tx("共享坐标减直接复用，单位为百分点。","Frames minus raw in percentage points. ")+
+    "96 → "+show(low.change)+" · 256 → "+show(high.change);
+  const gap=metric==="score"?"<br>"+tx("放宽预算后差距的变化为 ","Change in the gap with the longer limit ")+show(d.sql_budget[s.reader].change):"";
+  const detail=tx("同一批 512 道题，每道最多生成 256 个词元，再截取前 96 个词元评分。方括号为配对抽样的 95% 区间。换用三种方法同批运行，短预算结果可与主实验略有差异。",
+   "The same 512 queries are graded at 256 tokens and again after cutting at 96. Brackets show paired 95% intervals. The three methods run together, so even the shorter outputs can differ slightly from the main batches.");
+  $("stage").innerHTML=block(names[metric]+" (%)","Spider · Qwen2.5 7B")+
+    draw(rows,tx("96 词元","96 tokens"),tx("256 词元","256 tokens"),1,100)+notes(delta+gap,detail);
+}
+function ranks(){
+  $("filters").innerHTML=group("stat",{kl:tx("下一词 KL","Next-token KL"),same:tx("完整输出一致率","Exact agreement")});
+  const z=d.rank[s.model],factor=s.stat==="kl"?1000:100;
+  const rows=[32,64,128].map(r=>[tx("上限 ","Limit ")+r, tx("导出秩 ≤ ","Max rank ")+z.limits[r],
+     factor*z.free["even"+r][s.stat][0],factor*z.free["select"+r][s.stat][0]]);
+  const interval=z.share;
+  const desc=tx("秩上限 64 时，平均文件大小从 ","With a ceiling of 64, mean file size falls from ")+fmt(z.files.compiled.mib)+" MiB "+tx("降至 ","to ")+fmt(z.files.compiled64.mib)+" MiB"+
+      tx("，按校准结果分配保留了 KL 降幅的 ",". Allocation by calibration retains ")+"<b>"+fmt(100*interval[0])+"%</b>"+tx(""," of the KL reduction")+
+      " (95% CI "+fmt(100*interval[1])+"–"+fmt(100*interval[2])+"%).";
+  const title=s.stat==="kl"?tx("毫纳特，越低越好","Millinats, lower is better"):tx("百分比，越高越好","Percentage, higher is better");
+  $("stage").innerHTML=block(title,tx("0.5B · 1,536 次交接","0.5B · 1,536 handoffs"))+
+      draw(rows,tx("均分","Even"),tx("按校准分配","Selected"),2,s.stat==="same"?100:0)+notes(desc,tx(
+      "固定可用的秩，两种方案只改变各个 KV 头的份额。降幅以直接复用为起点，以每头 8 个方向为参照。图中使用显式映射，文件大小来自实际导出的 PEFT 权重。",
+      "The budget is fixed within each row. We compare how directions are distributed across KV heads. The reduction runs from raw reuse to eight directions per head. The chart uses explicit maps. File sizes come from the exported PEFT weights."));
+}
+function latency() {
+  const stage=s.clock;
+  $("filters").innerHTML=group("clock",{job:tx("完整请求","Full request"),first:tx("交接首词","First token"),trial:tx("单篇重复","One document"),context:tx("不同长度","Prefix lengths")});
+  let rows,main,caption,note,m1,m2,unit;
+  if(stage==="trial"){
+    const z=d.timing;
+    rows=[["replay",tx("完整重跑","Replay")],["raw",tx("直接复用","Raw")],["hooks",tx("显式转换","Hooks")],["compiled",tx("编译适配器","Compiled")]]
+      .map(([k,name])=>[name,"PEFT",z.first[k][0],z.total[k][0]]);
+    main=tx("一份文档重复 11 次","Eleven trials on one document");
+    unit="ms";m1=tx("交接首词","First token");m2=tx("整次请求","Total");
+    const first=fmt(z.first.replay[0]/z.first.compiled[0],1), total=fmt(z.total.replay[0]/z.total.compiled[0],2);
+    caption=tx("完整重跑与编译适配器的用时中位数之比，交接到首词 <b>"+first+"×</b>，整次请求 <b>"+total+"×</b>。",
+      "Ratio of replay to compiled medians, <b>"+first+"×</b> for the first token and <b>"+total+"×</b> for the complete request.");
+    const words=d.setup.tokens.toLocaleString("en-US");
+    note=tx("文档共 "+words+" 个词元。交接计时包含切换适配器，完整请求还包括第一次读文档和后续 15 个词元。已预热两轮。",
+      "The prefix contains "+words+" tokens. First token includes switching adapters. Total includes writing the document and 15 further tokens. Two warm-up rounds are excluded.");
+  }else if(stage==="context"){
+    rows=Object.keys(d.contexts).sort((a,b)=>Number(a)-Number(b)).map(k=>{
+      const data=d.contexts[k].switch;
+      return [Number(k).toLocaleString("en-US"),"tokens",data.replay[0],data.frame[0]];
+    });
+    m1=tx("完整重跑","Replay");m2=tx("共享坐标","Frames");unit="ms";
+    main=tx("参考解码器 · 交接到首词","Reference decoder · first token");
+    caption=tx("16,384 词元时，两种交接耗时之比为 ","At 16,384 tokens the latency ratio is ")+"<b>"+fmt(rows.at(-1)[2]/rows.at(-1)[3])+"×</b>.";
+    note=tx("接收者读取已有缓存后仍需扫描上下文。时钟包含标记、词表投影和首词选择，未计入写入者原本的处理时间。",
+      "Time includes the cue, attention, vocabulary projection and token choice after the handoff. It excludes the initial write.");
+  }else{
+    const key=stage==="first"?"first":"total";
+    const letters=[["raw",tx("直接复用","Raw")],["hooks",tx("显式转换","Hooks")],["compiled",tx("编译适配器","Compiled")]];
+    let times=d.docs[key];
+    rows=letters.map(([k,label])=>[label,"PEFT",times.replay[0]/1000,times[k][0]/1000]);
+    m1=tx("完整重跑","Replay");m2=tx("复用缓存","Reuse");unit=tx("秒","seconds");
+    main=stage==="job"?tx("首次写入、交接与 16 个输出词元","Write, handoff and 16 tokens"):tx("从交接到第一个输出词元","First prediction after handoff");
+    const ratio=d.docs[key+"_ratio"].compiled;
+    caption=tx("逐篇计算重跑与编译适配器的用时比，中位数为 ","Median paired replay to compiled time ratio ")+"<b>"+fmt(ratio[0],2)+"×</b>.";
+    note=tx("标准 PEFT 与单份静态缓存。图中显示 64 篇文档上的用时中位数，长度为 4,096 到 16,383 个词元。单请求，适配器已加载。",
+       "Stock PEFT and one static cache. Times are medians over 64 delayed questions with 4k–16k prefixes, one request at a time. Adapters are resident.");
+  }
+  $("stage").innerHTML=block(main+" · "+unit,"Qwen2.5 7B · L4")+draw(rows,m1,m2,stage==="trial"?0:stage==="context"?1:2)+notes(caption,note);
+}
+function render(){
+  document.documentElement.lang=s.en?"en":"zh-CN";
+  $("nav").innerHTML=group("view",{match:tx("专家交接","Handoff"),owner:tx("多轮对话","Dialogue"),lookup:tx("工具调用","Tool use"),sql:tx("SQL 分析","SQL"),rank:tx("秩预算","Ranks"),time:tx("实际延迟","Latency")})+
+    '<button id="locale" type="button" data-key="en" data-value="switch">'+tx("English","中文")+'</button>';
+  const views={match:main,owner:owners,lookup:feedback,sql:sqlBudget,rank:ranks,time:latency};
+  views[s.view]();
+}
+function choose(node){
+  const key=node.dataset.key;
+  if(!key)return;
+  s[key]=key==="en"?!s.en:(node.dataset.value || node.value);
+  render();
+  const focused=document.querySelector('[data-key="'+key+'"]'+(node.tagName==="SELECT"?"":'[data-value="'+node.dataset.value+'"]'));
+  if(focused)focused.focus({preventScroll:true});
+}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(b)choose(b)});
+document.addEventListener("change",e=>{if(e.target.tagName==="SELECT")choose(e.target)});
+render();
+</script>
+</body>
+</html>

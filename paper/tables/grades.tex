@@ -1,0 +1,19 @@
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Replay passed} & \multicolumn{2}{c}{Replay failed} & All \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-6}
+History & Lost & Rate (\%) & Repaired & Rate (\%) & Grade changes \\
+\midrule
+Raw & 306 & 9.85 & 348 & 11.45 & 654 \\
+Last 32 & 258 & 8.31 & 284 & 9.35 & 542 \\
+Reproject & 274 & 8.82 & 311 & 10.24 & 585 \\
+Base & 320 & 10.30 & 313 & 10.30 & 633 \\
+Base + proj. & 265 & 8.53 & 269 & 8.85 & 534 \\
+\midrule
+Token fit & 242 & 7.79 & 277 & 9.12 & 519 \\
+Packed & 254 & 8.18 & 304 & 10.01 & 558 \\
+Frames & 254 & 8.18 & 240 & 7.90 & 494 \\
+\midrule
+Self & 33 & 1.06 & 31 & 1.02 & 64 \\
+\bottomrule
+\end{tabular*}

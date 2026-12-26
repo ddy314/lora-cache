@@ -40,14 +40,14 @@ Figures require Arial, Helvetica, Liberation Sans or Nimbus Sans. The published 
 
 For a small first check, [recompute the headline figures](measurements.md) from the prediction traces with PyArrow. The same guide defines each field and its units.
 
-- [evidence](../evidence) contains per-generation Parquet rows and compressed JSON for calibration, development checks, paired trajectories, timing trials and other interventions. The three SQL follow-ups and the two rank sweeps have separate tables. Each main row contains its task, prompt ID and digest, writer, reader, method, scores and a digest of the decoded text. The arrays of KL, total variation and argmax changes use the same reference path for all methods.
+- [evidence](../evidence) contains per-generation Parquet rows and compressed JSON for calibration, development checks, paired trajectories, timing trials and other interventions. The three SQL follow-ups and the 0.5B rank sweep have separate tables. Each main row contains its task, prompt ID and digest, writer, reader, method, scores and a digest of the decoded text. The arrays of KL, total variation and argmax changes use the same reference path for all methods.
 - [replications](../replications) contains five extra 0.5B runs. One uses the archived parameters, one starts from training data with the original seed and three vary the training seed. The [replication](../scripts/replications.py) and [training sample](../scripts/seeds.py) checks compare settings, hashes and measurements.
 - [reports](../reports) contains [all estimates](../reports/estimates.json), [cell means](../reports/cells.csv), [paired contrasts](../reports/contrasts.csv), [writer breakdowns](../reports/writers.csv), [directions](../reports/directions.csv), [passing and failing cases](../reports/outcomes.csv), [latencies](../reports/timings.csv) and [replication results](../reports/replications.json). KL uses natural logarithms. Rates are fractions in the analysis files. Latencies are in milliseconds.
 - The compact records omit source texts and generated answer strings. To grade responses again, rerun inference and use `scripts/regrade.py` while the strings and task data are present. The archived scores alone cannot establish that the original grading was correct.
 - [SQL budget comparisons](../reports/sql-budget.csv) give the effect of the answer limit on the execution gap, with fractions and counts by native stopping behavior. [The analysis plan](sql-budget.md) explains how both cuts use the same generation.
 - [Overlap with the unadapted base](../reports/sql-base.csv) partitions the 256-token results by whether the base and the specialist solve each query when run separately. This follow-up is exploratory. The raw and frame columns count correct executions. The next two columns count wins on disagreements. The base text columns count exact matches to the base model's stripped output, including incorrect outputs. Intervals are for raw minus frames within each group, in fractions, resampling questions or databases.
 
-The [main protocol](protocol.md) fixes the common prompt set, primary measure and analysis. Further questions motivated the [return to an earlier writer](round-trips.md), [rank budgets](rank-budget.md), [recovery after a rejected call](feedback.md) and [the rank of an individual transfer](pair-capacity.md). A [crossed-history analysis](history.md) separates the contribution of the current rule from the effect of earlier handoffs. The paired bootstrap resamples prompts within task and retains the same draws across models and methods. It uses 10,000 draws. Dialogue intervals resample complete conversations. The 512 additional lookup questions are analyzed separately from the first 256.
+The [main protocol](protocol.md) fixes the common prompt set, primary measure and analysis. Further questions motivated the [return to an earlier writer](round-trips.md), [rank budgets](rank-budget.md), [recovery after a rejected call](feedback.md) and [the rank of an individual transfer](pair-capacity.md). A [crossed-history analysis](history.md) separates the contribution of the current rule from the effect of earlier handoffs. The paired bootstrap resamples prompts within task and retains the same draws across models and methods. It uses 10,000 draws. Dialogue intervals resample complete conversations. The extra 512 lookup questions, the crossed histories, the full rank sweep and the extra directed rank controls use 0.5B. The 7B lookup analysis uses the original 256 questions. The follow-up design notes distinguish the original plans from the measurements in this release.
 
 ## Model environment
 
@@ -102,7 +102,11 @@ bash cloud/prepare.sh "$model"
 bash cloud/main.sh "$model"
 if [ "$model" = q05 ] || [ "$model" = q7 ]; then
     bash cloud/studies.sh "$model"
+fi
+if [ "$model" = q05 ]; then
     bash cloud/extension.sh "$model"
+elif [ "$model" = q7 ]; then
+    python scripts/compress.py "$model"
 fi
 python scripts/regrade.py --models "$model"
 python scripts/pack.py --models "$model" --out tmp/rebuilt
@@ -111,7 +115,7 @@ python scripts/compare.py "$model" tmp/rebuilt --output "tmp/$model-repeat.json"
 
 The preparation step fetches public files, trains the controlled banks or loads the five public 7B adapters, computes calibration moments, exports maps and runs development checks. `cloud/main.sh` runs the fixed common pool. The 1.7B run uses three partitions and requires identical replay records before joining them.
 
-For the two endpoint banks, `cloud/studies.sh` runs dialogues, two live lookups, key and value interventions, directed regressions, repeated switches, delayed questions, timing and PEFT export. It also runs the longer SQL budgets and PEFT document measurements on 7B. `cloud/extension.sh` checks the original first batch of lookups, runs the additional 512 questions, compares directed fits with matched rank limits, then evaluates compact maps on fixed continuations and free generations. Its final step crosses both live histories and both current read rules on every recorded turn. Keep all intermediate moments and maps until these stages finish.
+For the two endpoint banks, `cloud/studies.sh` runs dialogues, two live lookups, key and value interventions, directed regressions, repeated switches, delayed questions, timing and PEFT export. It also runs the longer SQL budgets and PEFT document measurements on 7B. On 7B, `scripts/compress.py` constructs the rank menus from the saved moments. On 0.5B, `cloud/extension.sh` checks the original first batch of lookups, runs the additional 512 questions, compares directed fits with matched rank limits, then evaluates compact maps on fixed continuations and free generations. Its final step crosses both live histories and both current read rules on every recorded turn. Keep all intermediate moments and maps until these stages finish.
 
 A single device can run all the banks in sequence. If distributing runs, collect the completed model folders under `results` in one checkout. To compare the entire rerun without overwriting the published results, use
 

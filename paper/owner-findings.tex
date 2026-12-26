@@ -1,0 +1,28 @@
+On 7B CoQA the opening passage receives 55.5\% of the attention
+at the replay queries. When the reader inherits this passage,
+79.7\% of all attention falls on rows written by others. When it
+wrote the passage itself, the fraction is just 24.2\%
+(Table~\ref{tab:ownership}).
+On the inherited history, frames cut KL from 80.5 to 35.6
+millinats. On the reader's own history the change is small,
+from 27.3 to 26.0. The difference in reductions is 43.6
+millinats (paired 95\% interval 31.7 to 56.6).
+
+The pattern recurs in all four comparisons
+(Figure~\ref{fig:owner}). On 0.5B the sign even reverses.
+Frames help on inherited passages, but increase the error on
+return to the reader's own text. The identity on a reader's own
+rows protects only part of the computation. Other writers have
+since added rows of their own.
+
+We can locate the reversal by changing one turn at a time.
+Save the native keys and values produced along each trajectory.
+Give each history to both read rules. On 0.5B CoQA, switching
+only the current read to frames \emph{helps} the returning
+expert on either history. KL falls from 15.9 to 13.9 on the raw
+trajectory and from 28.5 to 23.0 on the frame trajectory.
+What hurts is the history the expert comes back to. The intervening
+writers saw the same tokens, yet left very different states behind
+(Figure~\ref{fig:history}).
+
+\input{rewrite-findings}

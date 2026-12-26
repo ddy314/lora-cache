@@ -1,0 +1,55 @@
+\section{Introduction}
+
+An assistant has just read a long report when the user asks,
+“How many orders in our database meet those conditions?”
+A SQL specialist needs the conditions buried in the report.
+The assistant will need the result of the query when it takes
+the conversation back. How many times should the system have
+to read the report?
+
+At the application level a handoff can pass on the conversation
+history, as in the OpenAI Agents SDK \citep{handoffdocs}.
+At the inference level that history also lives in the keys and
+values cached at every layer. Suppose the specialists are low-rank
+adapters (LoRAs) on one language model. Switching adapters changes
+only a fraction of the weights, but the cached states reflect the
+expert that was active when each token arrived. In vLLM, for
+example, adapter identity enters the hash of a prefix block
+\citep{vllmhash}. Passing another adapter's cache straight through
+can change what the next expert does \citep{lragent,rajput}.
+
+A server could prepare private state for every potential reader
+\citep{precache}. Yet the first assistant may have no idea which
+expert the user will need. The next expert could even be installed
+after the report was read. We ask whether the entire conversation
+can live in one ordinary key--value (KV) cache. Each token should
+occupy one slot. Each writer should need only its own adapter.
+A switch should leave every occupied slot untouched.
+
+A shared space can reduce the number of translation maps between
+models \citep{dery}. Our observation concerns \emph{where} the
+translation can take place. Each expert converts its values on
+the way into the cache. On the way out, attention still scans the
+visible history, but the reader needs to convert just one weighted
+sum per head. An affine map commutes with this sum, regardless of
+who wrote the contributing rows. We call these maps \method.
+An expert uses the same coordinates each time it returns and can
+learn them independently against the frozen backbone.
+
+When can one read recover everything the experts need? The answer
+depends on the joint span of the requested values. We construct
+two LoRA banks with identical singular spectra for every mixture
+of their projections throughout a factored training problem.
+Only one fits in the original cache. We measure the corresponding
+loss of information on four language models. This motivates
+fitting what reaches a query, where errors on individual values
+can cancel.
+
+The opening example suggests a test. Keep the report, the
+questions and the sequence of later experts fixed. Change only
+who first read the report. Across two dialogue tasks and two
+models the benefit of shared coordinates grows when the reader
+inherits the passage. When the experts choose their own actions,
+a change of cache can even change which evidence they retrieve.
+We provide the implementation and measurements at
+\url{https://github.com/ddy314/lora-cache}.

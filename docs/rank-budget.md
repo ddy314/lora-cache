@@ -1,5 +1,9 @@
 # Choosing ranks for a resident LoRA
 
+**Measurements in this release.** The two models have fitted rank menus. The fixed-answer sweep, full generations and rank-64 export check cover 0.5B. The long-document measurements on 7B use the original full-rank allocation of eight directions per head. The compact 7B comparison below remains a design only.
+
+## Original design
+
 This follow-up was specified after the 6,144 common handoffs and 0.5B prefix interventions, before fitting or evaluating the budgeted maps. The question arose from the compiler. On Qwen2.5 7B the original rank is 16, but giving every KV head eight directions can raise the output projection to rank 240. Can a reader retain most of the improvement with a much smaller adapter?
 
 ## Choice and comparison

@@ -37,7 +37,7 @@ from src.spectral import audit, output_zero, parity_audit
 def checksums(root):
     expected = {f"{m}/{s}" for m in MODELS for s in ("main.parquet", "studies.json.gz")}
     expected |= {f"q7/long-{tag}.parquet" for tag in ("sql", "sql2", "base")}
-    expected |= {f"{m}/ceiling.parquet" for m in AUX}
+    expected.add("q05/ceiling.parquet")
     done = set()
     for line in (root / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split("  ")
@@ -248,8 +248,10 @@ def studies(m, root, *, capacity=True):
         reader = names[t]
         writers = [n for n in names if n != reader]
         merged = {}
-        checks = ["ordered", "intervene", "limited"]
-        if capacity:
+        checks = ["ordered", "intervene"]
+        if m == "q05":
+            checks.append("limited")
+        if capacity and m == "q05":
             checks.append("capacity")
         for tag in checks:
             sub = data[tag][task]
@@ -358,7 +360,7 @@ def check_allocation(m, data):
     assert z["ceilings"] == [32, 64, 128] and set(z["experts"]) == set(roles(m))
     grid = np.indices((9,) * heads).reshape(heads, -1).T
     files = {item["name"]: item["digest"] for item in data["frames"]}
-    short = data["compiled64"]
+    short = data.get("compiled64")
     full = data["compiled"]
     for name, x in z["experts"].items():
         assert x["reference"] == files[name]
@@ -385,11 +387,14 @@ def check_allocation(m, data):
                     q, t = divmod(min(slots, 8 * heads), heads)
                     positions = (np.arange(heads) - np.arange(layers)[:, None]) % heads
                     assert np.array_equal(r, q + (positions < t))
-            if name in short["experts"] and ceiling == 64:
+            if short and name in short["experts"] and ceiling == 64:
                 c = x["cases"]["select64"]
                 f = short["experts"][name]
                 assert f["ranks"] == sorted(set([original, *c["v"], *c["o"]]))
                 assert max(f["ranks"]) <= 64 and 0 < f["bytes"] < full["experts"][name]["bytes"]
+    if m == "q7":
+        assert short is None
+        return
     assert short["args"]["compact"] and short["prefix_unchanged"]
     assert short["sites"] == 64 and set(short["experts"]) == set(full["experts"])
     assert all(short[k] == full[k] for k in ("sizes", "dtype", "input_sha256", "backbone"))
@@ -430,7 +435,6 @@ def check_compilation(m, data):
     assert doc["uid"] == latency["uid"] and doc["document"] == latency["document"]
     assert doc["tokens"] == latency["n"] and doc["question"] == latency["question"]
     verify_documents(data, "peft-documents", "hooks")
-    verify_documents(data, "peft-budget", "compact")
     for row in latency["replicates"]:
         assert set(row) == {"replay", "raw", "hooks", "compiled"}
         for v in row.values():
@@ -520,6 +524,7 @@ def verify(root=EVIDENCE):
         provenance(m, root)
         if m in AUX:
             studies(m, root)
+        if m == "q05":
             index(m, "ceiling", root)
             redone(m, root)
             check_feedback(m, root)

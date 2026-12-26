@@ -1,0 +1,27 @@
+For SQL 1, the longer budget adds eleven correct answers with frames
+and five with raw reuse. Five of the six net gains come from the
+104 questions on which replay had yet to finish at token 96.
+The change in the execution gap is $+1.17$ points (95\% interval
+$[0.00,2.54]$ by question, $[-0.22,2.77]$ by database).
+At 256 tokens raw reuse still leads by 7.42 points
+($[4.30,10.55]$ by question).
+
+SQL 2 already finishes 505 answers within 96 tokens. At the longer
+limit frames lead by seven correct answers, or 1.37 points
+($[-0.78,3.71]$). Both methods get 325 of the 458 questions right
+when both queries execute, with ten wins apiece on the disagreements.
+The difference comes from the cases in which only one query
+executes. Frames get eleven of these right and raw reuse four.
+
+
+\lead{Which mistakes are repairable?}
+The base alone solves 339 questions at 256 tokens, compared with
+265 for SQL 1 and 340 for SQL 2. In an exploratory breakdown,
+37 of the 38 net gains from raw reuse on SQL 1 come from
+questions the base solves. In particular, the base gets 100
+questions right that SQL 1 misses. Raw reuse repairs 72 of these
+and frames repair 39. The paired difference is 33 points
+($[23,43]$ by question). Only nine of the 72 repairs reproduce
+the base model's exact text. For SQL 2 there are 42 such
+opportunities and each method repairs 16. The identity of the
+reader matters even on the same questions.

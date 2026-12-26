@@ -1,0 +1,15 @@
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule
+ &  & \multicolumn{2}{c}{KL} & \multicolumn{2}{c}{Same (\%)} & \multicolumn{3}{c}{F1 ($\times100$)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-9}
+Model & Length & Raw & Frames & Raw & Frames & Replay & Raw & Frames \\
+\midrule
+0.5B & 4--8k & 35.26 & 25.45 & 50.0 & 53.1 & 32.5 & 33.2 & 30.5 \\
+ & 8--16k & 28.66 & 12.44 & 43.8 & 56.2 & 37.4 & 38.1 & 37.3 \\
+ & All & 31.96 & 18.95 & 46.9 & 54.7 & 35.0 & 35.7 & 33.9 \\
+\midrule
+7B & 4--8k & 39.14 & 25.12 & 62.5 & 65.6 & 51.1 & 48.5 & 50.1 \\
+ & 8--16k & 37.38 & 23.47 & 56.2 & 62.5 & 45.2 & 48.4 & 44.8 \\
+ & All & 38.26 & 24.29 & 59.4 & 64.1 & 48.2 & 48.4 & 47.4 \\
+\bottomrule
+\end{tabular*}

@@ -1,0 +1,10 @@
+Does the reader just need more time to finish? We raise the limit
+to 256 tokens and score the same generations at both lengths.
+Replay now terminates on 509 of 512 queries. The execution gap
+favoring raw reuse narrows from 8.6 to 7.4 points. Of the 265
+questions that replay gets right at the longer limit, both
+methods lose 22. Once again it is the errors that matter.
+Raw reuse fixes 89 and frames fix 51. On 424 questions both
+queries execute, yet these cases alone account for 24 of the
+38 extra correct answers with raw reuse. Table~\ref{tab:longer}
+compares a second public specialist and the unadapted base.

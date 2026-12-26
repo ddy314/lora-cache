@@ -1,0 +1,243 @@
+\ifdefined\previewheader\suppbreak\else\onecolumn\linespread{1}\selectfont\fi
+\section{Detailed results}
+\label{app:detail}
+
+\subsection{Variation across tasks and backbones}
+
+\suppTable{effects}{\textbf{Paired changes relative to raw reuse.}
+KL is raw minus frames in millinats. Same and task score are frames
+minus raw in percentage points. Paired 95\% intervals resample
+prompts or, for Cluster CI, databases, tool families or questions.}
+
+\suppTable{alternatives}{\textbf{Other ways to prepare a prefix.}
+Mean KL in millinats. Reproject and Base + proj.\ apply the reader's
+projections to writer and base inputs, respectively. Packed omits
+chat calibration. Self uses the reader's own prefix.}
+
+\suppTable{tails}{\textbf{Sensitivity to length and outliers.}
+Mean, Step and First average KL over answers, token predictions
+and first predictions, respectively, in millinats. Trimmed keeps the
+486 smallest answer means per cell and method. Quantiles pool answers.}
+
+KL falls on \betterPrompts\% of handoffs. Dropping one backbone
+at a time gives mean reductions of \leaveOutMin{} to \leaveOutMax{}
+millinats. Of twelve pointwise prompt intervals in
+Table~\ref{tab:effects}, \sureCells{} exclude zero in favor of frames.
+
+Only one of the 30 ordered pairs shows an increase in mean KL.
+It occurs when the second 7B SQL expert hands off to the reading
+expert. KL still falls on 79 of 128 questions.
+One two-token answer contributes 4.75 nats under raw reuse and
+7.80 under frames at its first prediction. Omitting it would change
+the mean gap from $+10.38$ to $-1.56$ millinats. We retain it.
+
+\suppbreak
+\subsection{From the width calculation to the fitted maps}
+
+\suppTable{width}{\textbf{Residual table error as a percentage of the distance from the base.}
+Each table contains 4,096 positions. The budget $b$ is the sum of
+the LoRA ranks. Columns marked $+b$ use $d+b$ coordinates. At $+0$
+they use $d$. Base exact keeps a lossless affine base readout.
+Joint fit minimizes the sum of squared errors over the base and all
+experts without imposing exact recovery. First and Later separate
+layer one from all deeper layers.}
+
+\suppTable{probes}{\textbf{What changes the receiver's predictions?}
+Mean KL in millinats on the same 128 prompts per task, with up
+to 16 positions of the recorded answer. These probes change only
+the prefix. They use different continuations from the greedy
+study in Table~\ref{tab:main}.}
+
+In Table~\ref{tab:probes}, Encode only treats the base as the reader.
+Decode only treats the base as the writer. Reverse direction
+swaps the two fitted frames. Truncate coefficients first solves the
+dense ridge regression and then truncates its coefficient matrix in
+ordinary Euclidean coordinates. The rank sweep uses the spectrum in
+Proposition~\ref{prop:rrr} with the same inverse safeguard throughout.
+Directed regressions fit the actual ordered pair. The additional
+rank and radius controls use the 0.5B bank only. The last row also
+maps keys in their pre-rotary coordinates. Table~\ref{tab:directed}
+gives paired differences for these fits.
+
+\suppTable{precision}{\textbf{Numerical checks.}
+PEFT max is the maximum absolute logit difference from the native
+adapters in a full forward pass. The next four columns give KL in
+millinats. Split compares two implementations of a split backbone
+pass. Self compares a single expert with and without frames on the
+same split input. Direct compares explicit row-wise transfer with
+one shared read, averaged over three switches. Fold compares the
+native expert and its folded projections. Cap is the percentage of
+head maps at the norm limit. Cond.\ is the largest condition number.}
+
+\suppbreak
+\subsection{Returning to an old block}
+
+\suppTable{ownership}{\textbf{Attention and output errors on paired turns.}
+Mass is the percentage of replay attention assigned to all other
+writers. Head error is mean squared distance to the native attention
+output, divided by mean native squared norm and expressed as a
+percentage. It uses the intermediate states of Appendix~\ref{app:propagation}.
+Output KL and its reduction are in millinats. Reset cuts propagation
+by replacing each completed block with a fresh run of its producer.}
+
+\suppTable{interaction}{\textbf{Within-turn effect of the initial writer.}
+For the same reader and transcript we measure how much frames reduce
+KL when the initial text came from another writer and when the reader
+wrote it. The last column subtracts the second reduction from the first,
+in millinats. Each interval resamples 96 whole conversations.}
+
+\suppTable{rewrite}{\textbf{Repeated transfers of one evolving conversation.}
+Mean KL in millinats. First is the initial handoff. Later covers
+subsequent reads by other experts. Return covers the original writer
+reading again. Chain rewrites the current history and Keep constructs a
+temporary view of the original blocks. The labels 8, D and F denote the
+directed rank-eight, directed dense and relative frame maps. Frames
+use the ordinary shared cache.}
+
+\suppTable{returns}{\textbf{What changed during a round trip?}
+The first three measurements give the percentage relative squared
+change of the original value tensor on return. The last two show
+paired differences in return KL in millinats, with 95\% intervals.
+Positive differences favor reading from the original blocks.
+Both Keep controls preserve the initial values exactly.}
+
+On 7B CoQA, rewriting with relative frame maps changes the initial
+values by 0.0015\%, compared with 1.73\% and 3.21\% for directed
+rank-eight and dense maps. The frame round trip is the identity
+in exact arithmetic. Return KL differs from a shared read by 0.29
+millinats (95\% interval $-0.65$ to 1.24).
+The temporary rank-eight view reaches 24.08 millinats, 1.92 below
+the shared read (95\% interval 0.22 to 3.92). It uses the original
+writers' identities and a separate pass over their values.
+
+\suppbreak
+\subsection{Does the error come from this turn or from earlier ones?}
+\label{app:old-new}
+
+\suppFigure{history}{\textbf{A better read of a worse history.}
+\textbf{a} Mean return KL for a 0.5B reader on CoQA.
+Within each column the two readers receive the same keys and
+native values from the same preceding trajectory. The diagonal
+gives the two live systems.
+\textbf{b} Effect of changing the current read to frames,
+averaged over the two past trajectories.
+\textbf{c} Effect of changing the earlier handoffs to frames,
+averaged over the two current rules. Positive values indicate an
+improvement. Bars show paired 95\% intervals.}
+
+\suppTable{history}{\textbf{Reading a fixed history in two ways.}
+Each entry is a mean KL or a reduction in KL, in millinats.
+The first letter specifies the current rule and the second specifies
+the trajectory that produced the preceding blocks. R denotes raw
+reuse and F denotes frames. Read and History split the change from
+RR to FF as in Appendix~\ref{app:crossing}. Difference subtracts the
+own-opening result from the inherited-opening result on the same
+turns. Intervals resample whole conversations.}
+
+\input{history-findings}
+
+\suppbreak
+\subsection{When tokens and actions change}
+
+\suppTable{lookup}{\textbf{Two page requests and an answer.}
+Percentages over all 256 questions. Two pages counts two distinct
+valid calls. Both support requires the two annotated supporting
+titles. Same call measures second-choice agreement with replay.
+Same answer compares the generated answer tokens. EM and F1 use
+the reference short answer. The first choice is shared.}
+
+\suppTable{document}{\textbf{The question arrives after the switch.}
+A tool or SQL expert stores the document. The reading expert then
+receives the previously unseen question. KL in millinats uses the
+replay answer. Same and F1 use free generations. Each length range
+contains 32 distinct documents. Here and below, k denotes 1,024
+tokens.}
+
+\suppTable{longer}{\textbf{SQL execution under two output budgets.}
+All entries are percentages on the same 512 prompts. EOS is the
+fraction terminating within the budget. Valid requires an executable
+query. Score requires the reference result, and Same compares tokens
+to the corresponding reader's replay. Each short output is a cut of
+the longer run.}
+
+\input{task-appendix}
+
+\suppTable{grades}{\textbf{Which passing cases survive a handoff?}
+Counts over the 6,144 common handoffs. A pass requires a correct
+tool call, the correct database result or an exact normalized answer.
+Lost and Repaired use different denominators. Replay passes 3,106
+cases and fails 3,038. The last column counts both kinds of change.
+The Token control has the fewest losses among the transfers. Frames
+have the fewest changes overall. Self measures numerical drift on
+a prefix produced by the reader itself.}
+
+\input{recovery-appendix}
+
+\suppbreak
+\subsection{Writing, switching and generating}
+
+\suppTable{time}{\textbf{Latency in the reference decoder.}
+Median milliseconds over eleven trials. The 0.5B model runs on an
+RTX 4060 Laptop GPU and 7B on an L4. VF denotes frames. Map translates
+the stored values before the next prediction. Merge and Fold use
+private dense value and output matrices without and with frames,
+respectively. Next token is the average step time within a 16-step
+CUDA graph trial.}
+
+\suppTable{peft}{\textbf{Resident PEFT adapters on a single L4.}
+Milliseconds for an \peftTokens-token document, a question and
+16 output tokens. Entries are medians with interquartile ranges.
+Complete uses the sum within each trial. It need not equal the sum
+of the column medians.}
+
+\suppTable{peft-docs}{\textbf{The same PEFT path across all 64 documents.}
+KL in millinats, total variation and argmax changes refer to the
+first prediction. Same compares the entire answer through the first
+stop token or token 16. TV, Flip, Same and F1 are percentages. First
+and Total are median milliseconds to the first prediction after the
+handoff and for the entire request.}
+
+\input{deployment-findings}
+
+
+\suppbreak
+\subsection{How many directions can an adapter afford?}
+\label{app:export-results}
+
+\suppTable{ceiling}{\textbf{A ceiling on exported rank at 0.5B.}
+$K$ is the largest number of extra value directions in a layer.
+Rank is the largest resulting projection rank. Even and Selected
+show KL in millinats on 384 fixed-answer probes. The next column
+gives the percentage of the reduction from raw reuse to eight
+directions per head retained by the selected allocation. The
+last column compares the two allocations in millinats. Both
+intervals use paired resampling within tasks.}
+
+The normalizing reduction in Table~\ref{tab:ceiling} comes from
+the raw and frame conditions measured in the same batch as the
+smaller maps. For allocation $A$ we report
+\[
+  100\,\frac{\mathrm{KL}_{\rm raw}-\mathrm{KL}_{A}}
+              {\mathrm{KL}_{\rm raw}-\mathrm{KL}_{8\ {\rm per\ head}}}.
+\]
+We form the ratio after averaging prompts. For 0.5B a ceiling of
+128 admits eight directions in each of the two heads. Both
+allocations then recover the reference fit.
+
+\suppTable{rank-free}{\textbf{Full greedy answers under the same ceilings.}
+We test the 0.5B bank on all 1,536 common prompts. Same is exact sequence
+agreement with the freshly run reader. Retained uses the same
+ratio as Table~\ref{tab:ceiling}, now on replay continuations.
+The KL gap is Selected minus Even in millinats. The four common
+conditions occupy the same batch positions as in the main test.}
+
+\suppTable{export}{\textbf{PEFT adapters saved to disk and loaded again.}
+The size is the mean of the three exported weight files for a model,
+including the native LoRA factors. Saved is the reduction in file
+size at the lower rank. TV is the mean total variation from the
+corresponding explicit frame implementation. Agree counts identical
+argmax tokens at the 64 development reads.}
+
+\input{rank-findings}
+
+\input{repeat-findings}

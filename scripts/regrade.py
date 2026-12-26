@@ -2,7 +2,7 @@
 
 import argparse
 
-from analysis.records import AUX, MODELS, ROOT, TASKS, read
+from analysis.records import MODELS, ROOT, TASKS, read
 from src.judge import judge
 from src.tasks import cases
 
@@ -17,7 +17,7 @@ def run(models, tasks, allow_missing=False):
             tags = ["main"] + (
                 ["long-sql", "long-sql2", "long-base"] if model == "q7" and task == "sql" else []
             )
-            if model in AUX:
+            if model == "q05":
                 tags.append("ceiling")
             for tag in tags:
                 folder = ROOT / "results" / model / tag / task

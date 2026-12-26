@@ -1,5 +1,9 @@
 # What happens after a rejected tool call?
 
+**Measurements in this release.** Both models completed the first 256 questions. The extra 512 and crossed transcripts cover 0.5B only. The planned confirmatory 7B test below was not run. The 7B observation is exploratory.
+
+## Original design
+
 ## Motivation
 
 On the 256 two-lookup questions the public 7B tool expert made 152 first requests that the exact-title interface rejected. The first request and reply precede any treatment. Among these 152, direct reuse obtained a supporting page on the second call once, compared with 28 times for frames. The end-to-end answer F1 also rose, although the total number of questions with both supporting pages was the same. This observation motivated the following test. It was made after analyzing the original questions, independently of the one-switch study.

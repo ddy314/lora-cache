@@ -1,0 +1,13 @@
+Replacing values has the larger effect. On 7B the raw gap is
+79.7 millinats. Supplying the exact replay keys leaves 63.6.
+Supplying its values instead leaves 15.6. The ordering holds on
+0.5B as well. These two interventions do not add. Changing the
+keys changes the weights applied to the values.
+
+A fitted rank-eight frame leaves 32.3 millinats on 7B. Giving
+it replay keys lowers this to 25.4. The direction of the transfer
+matters. Interchanging writer and reader raises the error to
+249.7. The first few fitted directions account for most of the gain,
+and using all 128 gives 31.9.
+
+\input{directed-findings}

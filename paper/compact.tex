@@ -70,11 +70,11 @@ We use $k_{\max}=8$, so after fitting each head the search takes
 $O(hB k_{\max})$ time per layer. As a control, split
 $\min(B,8h)$ directions evenly, giving leftover directions to
 successive heads starting at the layer index modulo $h$. Either
-policy uses only the adapter and the base. We compare them on the
+policy uses only the adapter and the base. On 0.5B we compare them on the
 same recorded answer positions as the other prefix interventions,
 with ceilings 32, 64 and 128. We compile and reload the
-selected maps for a ceiling of 64 and repeat the deployment check.
+selected maps for a ceiling of 64 and repeat the eight-block check.
 A further test runs greedy generation at all three ceilings on the
 same common prompts, at the original batch sizes and output limits.
-It uses the explicit maps. The deployment check uses the exported
+It uses the explicit maps. The eight-block check uses the exported
 factors.

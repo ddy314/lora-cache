@@ -1,0 +1,30 @@
+\lead{Coming back to the same words.}
+On 0.5B CoQA the contrast between live systems hides two effects
+of opposite sign. Changing only the read rule reduces return KL
+by 3.80 millinats on average. Changing which trajectory created
+the earlier blocks increases it by 10.84. When the expert reads
+the original values directly on both trajectories, return KL
+changes from 15.94 to 28.53 (RR to RF). We captured
+the native values before encoding them, so this comparison
+introduces no extra conversion of a stored value.
+
+The shorter tool dialogues show a related effect at the same
+model size. Of the 5.03 millinat increase on return, 4.56 is
+attributed to earlier handoffs. The interval for the current read
+includes zero. On inherited passages the largest contribution
+comes from the current read for both corpora. This breakdown
+uses the whole history at each turn, including earlier questions
+and replies.
+
+\lead{A local improvement can coexist with a worse prediction.}
+Consider the return to a 0.5B CoQA passage again.
+At fixed replay states, the relative squared error pooled over
+attention heads falls from 0.521\% to 0.473\% (Table~\ref{tab:ownership}).
+This calculation removes changes in the states produced by past
+handoffs. Restoring the original states at the end of each block
+also changes how the blocks fit together. For instance, an expert
+running alone over all previous tokens may write a different
+representation of a reply from the one it would produce after
+a succession of switches. Resetting to those isolated writes
+gives 32.4 millinats on these returns. The two live histories
+and their crossed reads keep that dependence on past computation.

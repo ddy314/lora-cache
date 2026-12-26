@@ -28,10 +28,23 @@ def main(name):
         raise ValueError("Invalid title or unresolved cross-reference")
     if "Daoyu Dong" not in text.split("\f")[0] or "Anonymous authors" in text:
         raise ValueError("Incorrect author byline")
+    if any(x in text for x in ("Published as a conference paper", "Under review as a conference paper")):
+        raise ValueError("The author preview must not claim submission or publication")
+    if name == "iclr-preview" and text.count("ICLR 2027 format preview") != text.count("\f"):
+        raise ValueError("An author preview page lacks its running header")
+    if any(x in text for x in ("Pending table", "Pending analysis", "Chart pending", "TBD", "CHECK")):
+        raise ValueError("Incomplete content in the manuscript")
     metadata = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
     if not re.search(r"^Author:\s*Daoyu Dong\s*$", metadata, re.MULTILINE):
         raise ValueError("Incorrect PDF author metadata")
-    print(f"Checked {pdf.name} ({text.count(chr(12))} pages)")
+    links = subprocess.check_output(["pdfinfo", "-url", str(pdf)], text=True)
+    bib = (BASE.parent / "references.bib").read_text()
+    required = {"https://github.com/ddy314/lora-cache"}
+    required.update(re.findall(r"https://arxiv\.org/abs/[0-9]{4}\.[0-9]{5}", bib))
+    missing = sorted(url for url in required if url not in links)
+    if missing:
+        raise ValueError(f"Missing project or reference links in {pdf.name}: {missing}")
+    print(f"Checked {pdf.name} ({text.count(chr(12))} pages, {len(required)} required links)")
 
 
 if __name__ == "__main__":

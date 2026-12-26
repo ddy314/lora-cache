@@ -101,7 +101,7 @@ def summarize(rows, *, crossed):
 
 
 def recovery(model, root=EVIDENCE):
-    return dict(
-        initial=summarize(list(lookup_rows(model, root)), crossed=False),
-        new=summarize(list(feedback_rows(model, root)), crossed=True),
-    )
+    data = dict(initial=summarize(list(lookup_rows(model, root)), crossed=False))
+    if model == "q05":
+        data["new"] = summarize(list(feedback_rows(model, root)), crossed=True)
+    return data

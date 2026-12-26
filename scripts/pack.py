@@ -186,12 +186,14 @@ def pack(model, source, target, primary_only=False, *, seed_study=None):
             assert model == "q05"
             assert all(u["args"]["seed"] == seed_study for u in meta["train"].values())
         elif model in AUX:
-            meta["ceiling"] = generation(path, folder, model, "ceiling")
-            for key in ("compiled", "compiled64", "compression"):
+            if model == "q05":
+                meta["ceiling"] = generation(path, folder, model, "ceiling")
+                meta["compiled64"] = read(path / "compiled64.json")
+            for key in ("compiled", "compression"):
                 meta[key] = read(path / (key + ".json"))
             meta["devread"] = read(path / "devread.json")
             meta["pairfit"] = read(path / "pairfit.json")
-            for tag in ["intervene", "ordered", "limited", "capacity"]:
+            for tag in ["intervene", "ordered"] + (["limited", "capacity"] if model == "q05" else []):
                 meta[tag] = {t: read(path / tag / (t + ".json")) for t in TASKS}
             meta["rewrite"] = {}
             for tag in ["audited-dialogue", "audited-alternate"]:
@@ -204,14 +206,15 @@ def pack(model, source, target, primary_only=False, *, seed_study=None):
                     batches_out = [read(f) for f in files]
                     assert sum(len(z["rows"]) for z in batches_out) == info["count"] == 96
                     meta["rewrite"][tag][task] = dict(meta=info, batches=batches_out)
-            meta["history"] = {}
-            for task in ("coqa", "bfcl"):
-                folder_in = path / "history" / task
-                info = read(folder_in / "manifest.json")
-                parts = [read(q) for q in sorted(folder_in.glob("[0-9]*.json"))]
-                assert len(parts) == info["groups"]
-                meta["history"][task] = dict(meta=info, batches=parts)
-            for key in ("lookup", "feedback"):
+            if model == "q05":
+                meta["history"] = {}
+                for task in ("coqa", "bfcl"):
+                    folder_in = path / "history" / task
+                    info = read(folder_in / "manifest.json")
+                    parts = [read(q) for q in sorted(folder_in.glob("[0-9]*.json"))]
+                    assert len(parts) == info["groups"]
+                    meta["history"][task] = dict(meta=info, batches=parts)
+            for key in ("lookup", "feedback") if model == "q05" else ("lookup",):
                 meta[key] = batches(path / key)
             meta["time"] = {p.stem: read(p) for p in sorted((path / "time").glob("*.json"))}
             meta["document"] = [read(p) for p in sorted((path / "document").glob("[01]-*.json"))]
@@ -219,7 +222,7 @@ def pack(model, source, target, primary_only=False, *, seed_study=None):
         if model == "q7":
             meta["return-legs"] = read(path / "return-legs.json")
             meta["peft-time"] = read(path / "peft-time.json")
-            for key in ("peft-documents", "peft-budget"):
+            for key in ("peft-documents",):
                 meta[key] = [read(f) for f in sorted((path / key).glob("[0-9]*.json"))]
                 assert len(meta[key]) == 64
             for tag in ("long-sql", "long-sql2", "long-base"):

@@ -1,0 +1,52 @@
+\lead{Recovery after an error.}
+The 7B answers on the original 256 questions suggested a more
+specific outcome. After a rejected request, can the next expert
+still retrieve a supporting page? We examine this outcome on a
+separate sample for the 0.5B system. We kept the same sampler,
+skipped the first 1,024 eligible questions and fixed the IDs and
+prompt digests of the next 512. We kept the adapters, call
+limits, parser, page service and decoding fixed. The answer labels and
+supporting titles are available only to the grader. For this
+contrast we resample paired questions in the rejected group. We
+also give the two-sided exact binomial test conditional on the
+number of discordant pairs. Each direction has probability
+one half under the null of equal success probabilities.
+
+The environment accepts one parsed call to \texttt{read\_page}
+with a single argument \texttt{title} matching a title in the
+index. An invalid call receives a fixed message explaining what
+the interface expects. We distinguish format errors, wrong
+function names, wrong argument fields and unrecognized titles.
+A repeated title receives a separate reply with no new page text.
+All failures stay in the evaluation. The first expert, active
+before any transfer, defines the same subset for every method.
+
+\lead{Crossing the transcript with the cache.}
+We save the exact tokens of both second requests while running
+the two paths. Let $f(c,r)$ denote the final F1 for a question
+when the request and tool reply came from path $c$ and the cache
+uses method $r$. Here 0 denotes raw reuse and 1 denotes frames.
+For example, to evaluate $f(1,0)$ we rebuild the raw state, supply
+the second call produced by frames token by token, append the
+reply to that call and let the last reader generate freely.
+The two diagonal entries are the live runs.
+
+The effect of changing the transcript is
+\[
+  \tfrac12\{ f(1,0)-f(0,0)+f(1,1)-f(0,1)\}.
+\]
+The effect of changing the representation is
+\[
+  \tfrac12\{ f(0,1)-f(0,0)+f(1,1)-f(1,0)\}.
+\]
+They sum to the observed difference for each question. This
+averages the two orders of changing the components, splitting any
+interaction equally. A change of transcript can include the
+format of a call as well as the choice of page.
+
+Finally we keep the generated calls in the two live paths but
+replace the second tool reply with the same message, “No page
+text is available.” We verify that feeding back a method's own
+call reproduces its stored keys and values at every occupied
+request position before changing the reply. This intervention
+removes the information in that reply and can change its length.

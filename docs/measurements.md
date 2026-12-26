@@ -71,11 +71,11 @@ Each `studies.json.gz` file contains one JSON object. Open one with `gzip.open` 
 
 | Question | Records to inspect |
 | --- | --- |
-| Which comparisons concern single switches? | `main.parquet`, plus `intervene`, `ordered` and `capacity` in the JSON for the prescribed continuations |
-| Who stored the opening block? | `audited-dialogue` and `audited-alternate`. Join by dialogue and turn using `paired_roles`. The first letter of a `history` cell names the current read, the second the earlier trajectory. |
-| Did a change to an earlier tool call matter? | `lookup` for the initial 256 questions and `feedback` for the separate 512. See [the recovery test](feedback.md) for which call and cache generated each answer. |
+| Which comparisons concern single switches? | `main.parquet`, plus `intervene`, `ordered` and `capacity` (0.5B only) in the JSON for the prescribed continuations |
+| Who stored the opening block? | `audited-dialogue` and `audited-alternate`. Join by dialogue and turn using `paired_roles`. On 0.5B, the first letter of a `history` cell names the current read, the second the earlier trajectory. |
+| Did a change to an earlier tool call matter? | `lookup` for the initial 256 questions and `feedback` for the separate 512 on 0.5B. See [the recovery test](feedback.md) for which call and cache generated each answer. |
 | Where does the SQL gap arise? | `long-sql.parquet` and `long-sql2.parquet` next to `long-base.parquet`. See [the paired budget analysis](sql-budget.md). |
-| What happens as the rank changes? | `ceiling.parquet` contains fresh full generations under both allocation rules. `limited` uses short reference probes. `peft-budget` measures exported weights. |
+| What happens as the rank changes? | On 0.5B, `ceiling.parquet` holds full generations under both allocation rules. `limited` uses short probes. `compiled64` checks the exported weights. Both endpoint banks include the rank choices in `compression`. |
 | What is timed? | `time` holds the reference decoder trials. `peft-time` repeats one delayed question. `peft-documents` times four paths on 64 distinct documents. |
 | Which runs vary the training? | [replications](../replications) holds the frozen check, a retraining with the original seed and three [changes of training seed](seeds.md). |
 

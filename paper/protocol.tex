@@ -1,0 +1,398 @@
+\section{Models, data and evaluation}
+\label{app:protocol}
+
+\subsection{Four banks of ordinary adapters}
+\label{app:models}
+
+\begin{table*}[t]
+\centering
+\caption{Backbones and adapter banks. $L$ is depth, $h$ counts KV
+heads, $g$ is the number of query heads sharing one KV head and $d$
+is head width. The last column is the size of one explicit FP32 map
+and inverse across layers, computed before rounding.}
+\label{tab:banks}
+\reporttable{banks}
+\end{table*}
+
+Table~\ref{tab:banks} lists the models. We use the instruction-tuned
+versions of Qwen2.5 0.5B, SmolLM2 1.7B, Qwen3 4B Instruct 2507 and
+Qwen2.5 7B \citep{qwen25,smol,qwen3}. Each bank shares a tokenizer and a frozen backbone. All
+adapters are standard additive LoRAs with multiplier two. The first
+two controlled banks adapt the query, key, value and output projections.
+The 4B bank and the public 7B adapters also update the gate, up and
+down projections of the feed-forward network.
+
+\lead{Controlled banks.}
+We train one SQL, one reading and one tool expert independently for
+each of the first three models. Training uses Spider train
+\citep{spider}, SQuAD train \citep{squad} and the single-turn examples
+in Hermes function calling \citep{hermes}. We shuffle with seed 1203
+and take 1,024 examples per expert, requiring the prompt and target
+together to fit within 768 tokens for SQL and reading or 2,048 for
+tools. We sort by length, form batches of eight and shuffle batches
+with seed 1204. Each example appears once. The loss is the mean
+cross-entropy over target tokens including the end marker. The first
+factor uses Kaiming uniform initialization and the second starts at
+zero. No cache sharing is used in training.
+
+We take 128 steps of AdamW with weight decay $0.01$, gradient norm
+cap one, default moment coefficients $(0.9,0.999)$ and no adapter
+dropout. For zero-based step $j$ the learning rate is
+\[
+ \eta\min\{1,(j+1)/8\}\bigl(0.55+0.45\cos(\pi j/128)\bigr).
+\]
+The scale $\eta$ is $1.5\times10^{-4}$ for SmolLM2 and
+$2\times10^{-4}$ for the two Qwen banks. LoRA parameters are trained
+in FP32 with bfloat16 forward projections. Splitting a batch into
+smaller groups retains the same total target-token denominator.
+
+\lead{Independent public adapters.}
+For the 7B model we load five published checkpoints in the following
+order. The first three act as the respective receivers for tool use,
+SQL and reading. The last two supply additional writers. We also use
+the second SQL specialist as a receiver in a follow-up.
+\begin{enumerate}
+\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item \nolinkurl{akugel/qwen2.5-7b-instruct-toolace-qlora}
+\item \nolinkurl{vindows/qwen2.5-7b-text-to-sql}
+\item \nolinkurl{hwaking/qwen2.5-7b-rag-sft-lora}
+\item \nolinkurl{arvindcr4/tool-call-lora-qwen2.5-7b}
+\item \nolinkurl{ritam-05/qwen2.5-7b-sql-specialist}
+\end{enumerate}
+We evaluate each on the same bfloat16 backbone. Each archive specifies
+that backbone and the same projection layout. The training histories
+of these third-party adapters are uncontrolled, including possible
+overlap with benchmark examples. Our comparisons pair methods
+within an expert. The release records immutable revisions and file
+digests for every external asset.
+
+\subsection{Unlabeled calibration}
+
+\lead{Packed text.}
+We shuffle distinct SQuAD contexts, BoolQ passages \citep{boolq}
+and Hermes tool schemas from training data. We concatenate within
+source using two newlines and take 24 contiguous 512-token blocks
+per source. A single random stream with seed 521 shuffles each
+source and then the 72 blocks. The first 64 are for calibration.
+The final eight form the development table for
+\eqref{eq:table}. For zero-based batch $j$ of four calibration
+blocks, the 120 query positions are
+$32+(j\bmod 4)+4i$ for $i=0,\ldots,119$. The prefix length is
+the position minus $(13i+7j)\bmod32$. The earliest suffix token is
+therefore at most 31 tokens behind the query.
+
+\lead{Chat.}
+We take 64 distinct prompts per task from BoolQ, Hermes and Spider
+training data, shuffled with seed 5538 and restricted to 64--768
+tokens. The frozen base supplies 24 greedy continuation tokens per
+prompt. The cut precedes the assistant role marker. We include
+positions from the first token of that marker through the position
+predicting the end token or the last allowed prediction. We discard
+later positions and never use supplied answers for fitting. With the
+indices fixed, every expert processes the same tokens in both
+directions of \eqref{eq:reverse}.
+
+\lead{Sufficient statistics.}
+For each collection and each KV head we pool both directions
+and all associated query heads. We divide the moments
+$m^\top X,m^\top Y,X^\top X,X^\top Y,Y^\top Y$ by $m^\top m$.
+The resulting tables have unit mass moment, so we average them
+entrywise and apply \eqref{eq:solution}. We use rank eight, ridge
+coefficient $0.05$ and radius $0.65$ throughout the common study.
+The matched token control uses individual paired values at each
+prefix position and sets the bias feature to one. It uses every
+packed token and the chat tokens before the cut. It uses the same
+texts, mixture weights, rank and safeguards. The packed-only
+control retains the readout fit and drops the chat collection.
+
+For a new 7B expert, the measured time for the two sets of moments
+and the fit totals about 81 to 83 seconds on the L4 host. The median
+times for packed and chat moments are 27.6 and 52.9 seconds,
+respectively. Fitting from the saved moments takes a median
+0.76 seconds. These timings include writing the moment tables
+and computing the chat token control. They exclude loading the
+model and generating the base continuations shared by all experts.
+The estimate in Section~\ref{sec:serving} divides the reading
+expert's calibration and export times by the difference between
+median complete-request times for replay and the compiled version.
+
+We chose the recipe on packed development data and a small 0.5B
+generation pilot using training or separate task subsets. We fixed
+the common study before evaluating its test prompts. The role,
+retrieval, generation budget and long-document studies address
+subsequent questions. They use the original frames without
+refitting. The rank allocation experiment in
+Appendix~\ref{app:menu} reuses the calibration moments.
+
+\subsection{Single-handoff study}
+\label{app:main}
+
+For each task we shuffle candidates with seed 27419, keep the
+first occurrence of each distinct prompt digest, and take the first
+512 prompts with 64--3,072 tokens under all four tokenizers.
+The same text and prompt index are used for all backbones. In each
+bank remove the reader from the ordered list of adapters and cycle
+over the others in prompt order. Each direction thus has 256 cases
+in a controlled bank and 128 in the public bank.
+
+The writer processes the prompt through the final user message and
+trailing newline. The reader takes over at the assistant marker.
+Generation is greedy and ends at the end-of-turn token or at a
+task-specific limit. We grade the resulting text from each method's
+own continuation. We also score the full vocabulary at every
+prediction on replay's greedy path, including the end decision.
+The latter pass processes the reference suffix in parallel with a
+causal mask. These operations can round differently in bfloat16,
+so we compare greedy sequences directly.
+
+\lead{Tool use.}
+We use the live multiple-function subset of BFCL v3
+\citep{bfcl}. We require a matched answer by ID and one user message.
+The prompt supplies the candidate function schemas and requests
+one call. We allow 112 output tokens. The local parser accepts a
+JSON object or a singleton list, optionally in a tool-call tag.
+It checks one function name, an argument dictionary and the
+permitted alternatives recursively, accepting omission of an
+argument when the empty string is listed. Extra argument names
+fail. No function executes. This is a local single-call score.
+
+\lead{SQL.}
+We use Spider validation. Each prompt contains the original table
+and column names, foreign-key links, and a request for one SQLite
+query. The limit is 96 tokens. We remove a code fence or a leading
+SQL label and compare the result on the corresponding read-only
+database. We require the same row multiset, with column order
+preserved. If the reference contains an order-by clause we also
+require identical row order. An invalid or interrupted query
+receives zero. One database instance cannot distinguish every pair
+of semantically different queries.
+
+\lead{Reading.}
+We use the distractor validation split of HotpotQA \citep{hotpot},
+including the supplied titles and passages. We request a short answer
+and allow 32 tokens. We lowercase, remove punctuation and English
+articles and normalize whitespace. The score is token multiset F1.
+Exact matches score one. An unequal pair involving yes, no or
+no-answer receives zero. All three tasks use the same plain chat
+delimiters across models. We checked that a reference answer for
+each selected prompt passes its local grader.
+
+\lead{Uncertainty.}
+The experimental unit is a prompt. We average over predictions
+within a prompt, prompts within each cell, then the twelve cells
+equally. We report the relative change in the pooled mean KL,
+with the same order of averaging in each bootstrap sample.
+We draw 10,000 paired samples with replacement, independently by
+task and with common indices for all methods and models. We use
+the 2.5th and 97.5th percentiles. A second analysis samples
+clusters with replacement, including every prompt in each sampled
+cluster and renormalizing within task. We use the 20 Spider databases,
+152 sets of candidate function names, and individual HotpotQA
+questions as clusters. Intervals condition on the four fixed banks.
+We report task scores on their original scales.
+
+For the follow-up on changed grades, we use a binary indicator for
+each task, substituting exact answer match for reading F1. We count
+losses among the cases replay passes and repairs among those it
+fails. For each conditional rate we re-form both numerator and
+denominator in every resample. The same prompt can pass on one
+model and fail on another. The conditioning uses the reference
+output and serves only for analysis.
+
+\subsection{Controls and interventions}
+\label{app:controls}
+
+\lead{Resources at a switch.}
+The last-32 control gives the reader the writer's unmodified prefix
+except for 32 tokens, which the reader recomputes with their original
+positions. Reprojection uses the writer's input to each key and
+value projection, after layer normalization, with the reader's
+projection weights. The base control provides the entire native
+cache of a separate unadapted pass. Base reprojection applies the
+reader's projections to that pass's normalized inputs. We restore
+the proper key normalization and rotary positions. The reprojection
+controls isolate the information available to PreLRShared and
+ReBaseShared \citep{precache} for one handoff. We do not time them
+as implementations of those serving systems.
+
+\lead{Identical short probes.}
+We take the first 128 common prompts of each task on the 0.5B and
+7B models and score up to 16 predictions on the reference
+\emph{dataset answer}, including its end marker when possible.
+For BFCL we take one permitted serialization. All transformations
+in this diagnostic are materialized once on the writer's values,
+and the reader writes its own suffix natively. This removes
+round-trip conversion of the generated suffix from the comparison.
+A key or value substitution uses the reader's exact replay entries
+for just that tensor, keeping the other from the writer. Other
+controls change the fitted rank, truncate the full coefficient
+matrix directly, drop the intercept, apply just one side of the
+transfer, or apply the relative map in the opposite direction.
+
+\lead{Pair-specific fits.}
+We also fit a direct map from each tested writer to each reader,
+using the same packed text, chat continuations and query positions.
+The first comparison uses the same rank-eight ridge rule and
+radius on the direct residual, and a dense fit without either
+constraint. On 0.5B a further control gives the directed fit the full
+rank of a composition. Two rank-eight frames can differ by
+sixteen directions (Appendix~\ref{app:capacity}). We compare
+ranks eight and sixteen both with and without the radius bound,
+using the same paired moments and reference answers. A separate dense token regression fits both keys and
+values, undoing the rotary transform before fitting keys and restoring
+it after mapping. All have an identity-centered ridge penalty.
+These controls have access to paired data for the actual transfer
+and can scan the history. They evaluate the cost in fidelity of
+factorizing transfers through the common base.
+
+\subsection{Changing the initial writer}
+\label{app:dialogue}
+
+We use 96 validation conversations from CoQA \citep{coqa} and
+96 examples from BFCL v3 multi-turn base. We shuffle with seed
+2129 and keep the first eligible conversations with at most 8,192
+tokens. We keep the first eight CoQA exchanges and four BFCL
+exchanges. The initial prefix contains the story or function
+documentation and initial environment state, then the first user
+question. Each later block includes an assistant marker, a recorded
+answer or call sequence, and the following user question when present.
+We score up to 16 predictions per turn on the recorded path.
+
+For 7B the three roles are the reading adapter and both tool
+adapters. For 0.5B we use reading, tools and SQL. We sort by length,
+rotate the three roles across batches and denote the resulting order
+by $A,B,C$. Later blocks have writers $B,C,A,B,C,A,\ldots$.
+Only the initial writer changes, from $A$ to $C$. Every turn read by
+$A$ or $C$ therefore yields a matched pair, once with the reader
+owning the initial prefix and once with the other role owning it.
+We average eligible turns within a conversation and resample whole
+conversations for uncertainty. Turns read by $B$ are foreign in
+both conditions.
+
+Each live method keeps one growing cache. Separate reference
+runs maintain the result of feeding the entire transcript so far
+through each individual role. A diagnostic control replaces each
+newly written block with that producer's reference keys and encoded
+reference values \emph{after} scoring it, preventing upstream drift
+from carrying into later reads. We measure attention mass and
+intrinsic head errors at native receiver queries, constructing the
+intermediate read of Appendix~\ref{app:propagation} from reference
+states. Mass is averaged over positions, query heads and layers.
+
+\subsection{Retrieval and delayed questions}
+\label{app:live}
+
+\lead{Two live lookups.}
+We sample 256 additional HotpotQA validation questions disjoint
+from the common pool. With seed 3358 we take items with ten distinct
+candidate titles and two distinct supporting titles in the index.
+The first tool expert sees only the titles and the question. It
+calls a local function by exact page title. The environment appends
+the retrieved text or an error. The next expert gets a second lookup,
+after which the reading expert answers. A duplicate lookup adds no
+new evidence. The 7B middle role uses the second public tool adapter.
+For 0.5B the middle role is the base. We allow 48 tokens per call
+and 32 for the answer. All methods receive the very same initial
+call and response. They then follow their own choices, including all
+failed calls. Replay recomputes the realized transcript before each
+new role. Second-choice agreement treats two invalid choices as
+the same outcome. Final answer agreement compares token sequences.
+
+\input{feedback}
+
+\lead{Delayed questions.}
+We use English MultiFieldQA documents from LongBench
+\citep{longbench}. With seed 3847 we shuffle examples, deduplicate
+the exact document text, and select 32 distinct documents in each of
+the ranges $[4096,8192)$ and $[8192,16384)$ for the formatted prefix.
+The writer processes the context in chunks of at most 4,096 tokens.
+We supply the question \emph{only after} the switch, followed by the
+assistant marker. We grade up to 32 greedy answer tokens by the best
+normalized token F1 over reference alternatives. The common path is
+the fresh reader's answer. This local task tests reuse of stored text
+when the future question is unknown.
+
+
+\subsection{Repeated transfers}
+
+To test what becomes of an old row after several switches, we reuse
+both writer schedules in Appendix~\ref{app:dialogue}. We fit the
+two additional directions into the second public tool expert
+needed to complete the six ordered pairs. For each pair we use
+the same direct rank-eight and dense regressions as in
+Appendix~\ref{app:controls}. We implement two ways to use them.
+
+\lead{Chain.}
+At each switch from $a$ to $b$, map every occupied value from $a$
+to $b$ in place. Write the next block in $b$'s native coordinates.
+After a round trip the original rows have gone through a composition
+of directed regressions. A control uses the relative maps from the
+frames in the same chain, rounding after every rewrite.
+
+\lead{Keep.}
+Save every block as its writer computed it, along with the writer's
+identity. At each switch build a temporary view for the new reader
+by translating each block from its original writer. Leave the
+reader's own values alone. Compute the new block from this view
+and keep its native rows. The archive contains what each expert
+actually wrote during this trajectory. It never receives hidden
+states from replay.
+
+Both controls retain keys and use the same blocks, masks and probe
+positions as the one-cache intervention. We rerun raw reuse and
+check its agreement with the earlier records at every read.
+We distinguish the first handoff, subsequent reads by an expert
+other than the initial writer, and returns to that writer. At a
+return we also compare the values of the initial block, in the
+original writer's coordinates, to the values before the first
+switch. We divide squared error by the original squared norm over
+layers, KV heads and unpadded tokens. This isolates changes to the
+old rows from errors introduced while writing new ones.
+
+\subsection{Crossing past trajectories with the current read}
+\label{app:crossing}
+
+A handoff changes how a reader uses old states. It can also change
+the states produced on an earlier turn, even with identical tokens.
+To separate the two effects on 0.5B, we run the raw and frame trajectories
+side by side under both schedules. At every write we save the keys
+and the producer's values before encoding. We can therefore present
+either history to either read rule without recovering a value by
+inverting a rounded representation.
+
+Write $L(r,h)$ for output KL with current rule $r$ after history $h$.
+Use R for raw reuse and F for frames. Each rule processes the entire
+current block, including its within-block writes. Only the two
+original trajectories contribute to future history. A crossed read
+ends after scoring the current turn. We check the two original paths
+against their recorded scores and require exact agreement between
+views of the initial history at the first switch.
+
+There are two orders in which one could move from $(R,R)$ to
+$(F,F)$. We give them equal weight. The current read contributes
+\[
+ \tfrac12\sum_{h\in\{R,F\}}\big[L(R,h)-L(F,h)\big].
+\]
+The analogous average of $L(r,R)-L(r,F)$ over $r$ gives the history
+contribution. The two terms sum to $L(R,R)-L(F,F)$ even when
+changing the read has a different effect on each history.
+They describe interventions on a fixed transcript. Storing both
+views is required only for this experiment.
+
+\subsection{A longer generation budget for SQL}
+
+We rerun the same 512 Spider queries on the 7B model with a
+256-token limit. We grade each output twice, once after cutting
+it at 96 tokens and once at full length. We perform the same
+experiment for the other public SQL specialist, rotating the
+remaining four writers, and run the unadapted base for reference.
+Each short and long comparison now uses the identical generation
+up to the shorter limit. Batching differs from the main study,
+so the 96-token figures need not agree exactly between studies.
+
+Let $G_L$ be the execution score for frames minus that for raw
+reuse at limit $L$. We estimate $G_{256}-G_{96}$ from within-query
+differences, carrying both budgets and both methods together in each
+resample. We also split the queries by whether replay ended within
+96 tokens. This split uses only the native output and is common to
+both transfers.

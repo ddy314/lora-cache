@@ -1,0 +1,84 @@
+\section{The cost of taking over}
+\label{sec:serving}
+
+\begin{figure*}[t]
+\wideplot{serving}
+\caption{\textbf{A 7B handoff on one NVIDIA L4.}
+\textbf{a} Time from a resident prefix to the first predicted token
+in the reference decoder. Both axes are logarithmic.
+\textbf{b} The same clock on a linear time scale. Map rewrites
+every prefix value using the relative map. Frames translate the
+attention output instead. Bands show interquartile ranges.
+\textbf{c} A complete request in Transformers with resident PEFT
+adapters. First token includes switching adapters. Full request also
+includes the original document write and 15 more greedy steps.
+Dots and bars show medians and interquartile ranges over 11 trials.}
+\label{fig:serving}
+\end{figure*}
+
+An expert switch is a change of the active adapter and its frame.
+The old cache stays in place. The work saved comes from skipping a
+second pass over the history. The receiver still runs the ordinary
+attention scan. We measure both a switch in isolation and a full
+request, including the original write.
+
+\lead{A resident prefix.}
+The tool expert processes a prefix of 256 to 16,384 tokens.
+The SQL expert takes over at the assistant marker. At the longest
+length replay takes \longReplay{}\,ms to the first prediction on
+a single L4, compared with \longFrame{}\,ms for frames and
+\longRaw{}\,ms for raw reuse (Figure~\ref{fig:serving}a,b).
+Most of the time saved comes from reusing the prefix. The
+additional cost of the coordinate change over raw reuse is
+5.6\,ms here. Applying the same relative map to every past value
+takes \longMap{}\,ms including the first prediction. That path
+pays for an extra scan at the switch and then decodes natively.
+Explicit frames do a little extra work on each new token.
+
+\lead{A complete request in PEFT.}
+We can move the two affine operations into the adapter itself.
+With $h$ KV heads, $g$ queries per KV head and rank $k$ for each
+frame update, the value and output ranks need increase by at most
+$hk$ and $ghk$ respectively (Appendix~\ref{app:compile}).
+This trades resident weight memory for a standard forward path.
+We export the adapters, reload them into an unmodified PEFT model
+\citep{peftcode} and use its standard static cache. The tool expert
+writes an \peftTokens-token document. The reading expert receives
+the question and produces 16 tokens.
+
+Including adapter selection, the median time to the first token
+falls from \peftReplay{}\,ms with replay to \peftFrame{}\,ms with
+compiled frames. Raw reuse takes \peftRaw{}\,ms on the same clock.
+The replay-to-compiled ratio is \peftRatio{}$\times$ for the handoff
+and \peftTotalRatio{}$\times$ for the whole request. The difference
+between the two ratios matters to an interactive system. A user with
+a document already in memory waits for the handoff. A user who has
+just uploaded the document also pays for reading it in the first place.
+
+\lead{Adding a reader.}
+With the writer already prepared, fitting the 7B reading expert
+takes \readerCalibration{} seconds on the L4 host. Exporting it takes another
+\readerExport{} seconds. These one-time costs exclude model loading and the
+base continuations shared by all experts. For scale, their sum
+equals the time saved on about \equivalentRequests{} complete requests of the length
+above. The saving per request depends on the prefix length.
+The writer's cache and its adapter need no changes.
+
+\lead{Space.}
+At 16,384 tokens the 7B cache occupies 896\,MiB per conversation.
+The explicit FP32 maps and inverses occupy 14.05\,MiB per expert,
+shared across conversations. Compiling instead increases the two
+projection ranks from 16 to 48 and 240. It uses
+\compiledMB{}\,MiB per adapter on disk in bfloat16. Both versions
+keep one slot per token. Table~\ref{tab:time} separates prefill,
+first token and steady decoding costs.
+
+\lead{A smaller adapter.}
+One extra direction in a value head appears in seven query heads.
+An adapter with a strict rank limit can divide the available
+directions among heads according to how much they reduce the
+calibration loss (Appendix~\ref{app:menu}). We test this tradeoff
+on the 0.5B model. Capping the rank at 64 reduces the mean
+exported size from 24.2 to 14.3\,MiB. On the 1,536 common prompts,
+these smaller maps retain 95.7\% of the reduction in mean KL
+(Table~\ref{tab:rank-free}).

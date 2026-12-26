@@ -1,0 +1,109 @@
+\section{Checks on the decoder and numerical precision}
+\label{app:checks}
+
+\lead{Three comparisons.}
+We first feed two 512-token sequences through the reference decoder
+and the Transformers backbone with caching enabled. All hidden
+states agree exactly in this test. We then process the final eight
+tokens as a separate block in each implementation. Even with a
+single network, changing the shapes of matrix products and attention
+calls can change the last bits of a bfloat16 prediction. Table~\ref{tab:precision}
+reports the discrepancy between the two split implementations.
+For 1.7B we checked the same tokens on both machines. The
+full passes agree with Transformers on each device. Split KL is
+2.29 millinats on the laptop GPU and 1.63 on the L4.
+
+Next we load each native adapter in PEFT and in the reference
+decoder. We compare all vocabulary logits at the last 16 positions
+of two 208-token sequences. We repeat the calculation with the
+dense folded weights from Appendix~\ref{app:implementation}.
+Separately, we give a reader its own prefix through the shared cache.
+On the common test pool, \ownMatch\% of self-handoffs reproduce the
+entire replay answer. This control includes the effect of rounding
+on later greedy decisions.
+
+Finally, three experts process successive blocks of lengths 112,
+32, 32 and 32, with the first expert returning for the last block.
+We introduce each new expert after the previous write. A second
+implementation retains the original native values, translates
+every block directly from its writer to the current reader, and
+materializes a fresh prefix on every switch. We compare its logits
+with the shared cache. We check both the storage address and the
+contents of every occupied slot through the switches.
+
+\lead{Exporting and reloading.}
+For 0.5B and 7B we also compile the first three adapters to PEFT.
+Each of eight development sequences is split into blocks of 128, 64,
+96, 32, 80, 48, 32 and 32 tokens. We cycle the experts, rotating
+the first one across sequences. We run the explicit version with
+hooks, discard the model and load the compiled adapters into a
+fresh model. The second run uses a standard static cache with no
+hooks. We compare the last prediction of each block and check
+all occupied rows after every switch.
+
+On CPU in FP32 the mean total variation between implementations
+for 0.5B is $5.19\times10^{-7}$ and all 64 argmax tokens agree.
+On the L4 in bfloat16 the corresponding figures for 7B are
+\compiledTV\% and \compiledAgree{} out of 64. The longer PEFT
+evaluation below tests both paths against replay.
+
+\lead{Hardware and batching.}
+We run bfloat16 inference with PyTorch scaled dot-product attention
+on a GeForce RTX 4060 Laptop GPU for the 0.5B and 1.7B common pools
+and on an NVIDIA L4 for 4B and 7B. We also use the L4 to prepare
+the 1.7B adapters. We sort examples into length buckets and mask
+right padding, using each prompt's unpadded length for the next
+rotary position. At 1.7B we run the nine alternatives in three
+groups of three on the smaller GPU, repeating replay in every
+group. We require identical replay records across all partitions
+before joining them. The maximum context and writer assignment
+are fixed before batching. Calibration and evaluation fit on one
+device at a time.
+
+\subsection{Timing procedure}
+\label{app:timing}
+
+\lead{Resident prefix.}
+The reference benchmark uses batch size one and 256 to 16,384
+tokens drawn from packed calibration text. The tool expert writes
+the prefix in chunks of up to 4,096 tokens. We time the writer
+separately. For the switch, the SQL reader receives the assistant
+marker. The clock includes any required history work, processing
+the marker, the vocabulary projection and the greedy selection.
+Replay processes the full text with the marker. The materialized
+version receives resident keys and an already composed relative
+map. We charge it only for rewriting values and the prediction.
+The last-32 control begins with the old prefix in place. Adapters
+and frame parameters are resident in all conditions.
+
+We synchronize CUDA before and after each measurement.
+Two warm-up rounds precede eleven measured rounds, with a new
+random order each round. For the cost of subsequent tokens,
+we capture a fixed-shape CUDA graph for one greedy step and time
+16 consecutive steps per trial, with the same warm-up and
+repetition counts. The graph includes the language model head.
+We compare native adapters, explicit maps, a control with the
+native value and output projections merged, and the corresponding
+folded projections. The graph comparison concerns steady decoding
+after the handoff.
+
+\lead{End-to-end request.}
+The PEFT benchmark uses the LongBench document with prefix length
+closest to 8,192 in our sample. It runs the tool and reading adapters
+with 2,048-token chunks. The clock starts with a fresh static cache
+object and the writer selected. The switch clock starts after
+the writer finishes, before selecting the reader. Replay resets
+and reuses the allocated cache, reads the document again and
+processes the question. We time the first token and then 15 more
+greedy steps without early stopping. A whole-request trial sums
+these durations and the original write. Address and byte checks
+are outside the timed intervals. We repeat the four paths in
+random order for two warm-up and eleven measured rounds. We
+check that each path emits the same tokens on every repetition.
+
+On all 64 documents we run each path once in random order after
+a warm-up per length range. We compare the first distributions and
+grade through the end marker or token 16. The earlier study rotates
+writers and allows 32 tokens.
+
+\input{results-appendix}

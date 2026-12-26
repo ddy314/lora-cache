@@ -1,0 +1,17 @@
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrlrrrrrrr@{}}
+\toprule
+Model & First & $n$ & Cache & Valid & Any & Both & Same call & Same answer & EM & F1 \\
+\midrule
+0.5B & All & 512 & Replay & 83.8 & 65.2 & 12.9 & 100.0 & 100.0 & 14.6 & 23.6 \\
+ &  &  & Raw & 84.0 & 65.4 & 12.5 & 83.8 & 74.8 & 14.8 & 24.0 \\
+ &  &  & Frames & 84.4 & 65.6 & 13.3 & 83.4 & 77.7 & 14.5 & 23.4 \\
+\midrule
+ & Rejected & 102 & Replay & 40.2 & 15.7 & 0.0 & 100.0 & 100.0 & 12.7 & 18.3 \\
+ &  &  & Raw & 39.2 & 12.7 & 0.0 & 79.4 & 76.5 & 12.7 & 17.4 \\
+ &  &  & Frames & 39.2 & 13.7 & 0.0 & 84.3 & 77.5 & 13.7 & 18.2 \\
+\midrule
+ & Accepted & 410 & Replay & 94.6 & 77.6 & 16.1 & 100.0 & 100.0 & 15.1 & 24.9 \\
+ &  &  & Raw & 95.1 & 78.5 & 15.6 & 84.9 & 74.4 & 15.4 & 25.7 \\
+ &  &  & Frames & 95.6 & 78.5 & 16.6 & 83.2 & 77.8 & 14.6 & 24.6 \\
+\bottomrule
+\end{tabular*}

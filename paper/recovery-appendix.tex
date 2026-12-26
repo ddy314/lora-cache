@@ -1,0 +1,53 @@
+\suppbreak
+\subsection{What follows a rejected request?}
+\label{app:feedback-results}
+
+\suppFigure{feedback}{\textbf{A second chance in the 0.5B system.}
+\textbf{a} Fraction of rejected first requests followed by the
+retrieval of a supporting page. Both sets use the base model for
+the second call.
+\textbf{b} On the 102 new questions with a rejected first call,
+we give each cache the second request and reply from each method.
+Diagonal entries are the live trajectories.
+\textbf{c} Change in answer F1 on this group. Transcript and Cache
+sum to the live difference. Hidden removes the second reply's
+content. Bars show paired 95\% intervals.}
+
+The first call fixes the subset before either method takes over.
+On the new 0.5B questions, three cases change from no evidence
+to some evidence and two change the other way. The gain of
+0.98 percentage points has a paired 95\% interval of $-2.94$ to
+$4.90$ (two-sided exact $p=1$). Changing only the second call
+and its reply contributes $-0.55$ F1 points on average, while
+changing the cache contributes $1.36$. Both intervals include
+zero (Figure~\ref{fig:feedback}).
+
+\suppTable{newcalls}{\textbf{Two live calls on 512 further questions.}
+First records whether the initial request was accepted. All other
+columns after Cache are percentages. Valid means the second request
+was accepted. Any and Both count questions that retrieve at least
+one or both supporting pages across the two attempts. Same call,
+Same answer, EM and F1 follow Table~\ref{tab:lookup}. In the Rejected
+rows the second attempt is the only chance to obtain evidence.}
+
+\suppTable{paths}{\textbf{Giving the same transcript to both caches.}
+Answer F1 in points. The first two pairs of columns fix the
+second request and its reply to those obtained by the indicated
+method. Within each pair, Raw and Frames specify how
+the full trajectory is stored and read. The last pair gives each
+method its own generated call and the same uninformative reply.}
+
+\suppTable{channels}{\textbf{Where the change in answer F1 comes from.}
+Live is frames minus raw reuse, in points. Transcript and Cache
+split this difference equally between the two possible orders of
+switching the components, as defined in Appendix~\ref{app:live}.
+Hidden repeats the live contrast after withholding the second
+reply's content. Intervals resample questions within the indicated
+group.}
+
+\suppTable{reasons}{\textbf{Why a request failed.}
+Counts. The first row for each model classifies initial calls.
+Subsequent rows classify second calls by whether the first one
+succeeded. Format covers missing or malformed calls. The next
+three columns indicate a wrong function name, argument set or title.
+A repeated title is a valid request that returns no new text.}

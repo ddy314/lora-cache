@@ -1,0 +1,63 @@
+\suppbreak
+\subsection{How much does a separate regression for each pair buy?}
+\label{app:pair-results}
+
+Two rank-eight frames can induce a change of rank sixteen.
+A direct regression sees both experts together and needs no
+inverse. We vary its rank and radius on the same readout moments.
+Every method in Table~\ref{tab:directed} translates the old prefix
+once and lets the reader write its suffix in native coordinates.
+
+\suppTable{directed}{\textbf{Directed regressions minus frames.}
+Differences in mean KL in millinats on the 384 probes of
+Table~\ref{tab:probes}. Negative differences favor the directed
+fit. Each interval resamples paired prompts within tasks. The
+final row fits individual keys and values. All other rows fit
+attention outputs. The rank and radius sweep uses 0.5B only.}
+
+\input{pair-appendix}
+
+\subsection{Repeating the experiment from weights and from data}
+\label{app:replication}
+
+We repeated the 0.5B study on the same laptop GPU with PyTorch
+2.14.1 in place of 2.14.0. Both repetitions kept the prompt order,
+writer assignments, decoding settings and batch shapes fixed.
+
+\lead{Starting from the archived weights.}
+We restored the three trained adapters, their frames and both
+calibration controls. All 15,360 decoded texts matched across the
+ten conditions, as did every recorded prediction error and grade.
+
+\lead{Starting from the training data.}
+We retrained the adapters and refitted the frames. The original
+seeds gave the same 1,024 training examples per expert and the
+same number of target tokens per step. The weights differed.
+Of the 15,360 decoded texts, 13,812 matched the original ones.
+
+Mean KL fell by 59.25\% originally and 58.69\% after retraining
+(95\% interval 55.95\% to 61.30\%). Exact agreement rose by 11.52
+and 11.91 percentage points, respectively. The extra reduction in
+KL on inherited passages was 21.66 and 21.75 millinats on CoQA,
+and 8.60 and 7.75 on BFCL.
+
+\lead{Changing the experts.}
+Three further training seeds change example selection, factor
+initialization and batch order. We refit all maps on the same
+calibration texts and keep the test prompts and schedules fixed.
+
+\suppTable{seeds}{\textbf{Changing the training sample on 0.5B.}
+Overlap counts training IDs in common with seed 1203 out of 1,024
+per expert. KL reduction is a percentage. Same is the gain in
+complete agreement in percentage points. The last columns give
+the difference in KL reductions between inherited and own opening
+blocks, in millinats. The 95\% intervals resample test items
+within a run.}
+
+
+All three new banks show a larger gain on inherited passages
+in both corpora. On single switches the relative KL reduction is
+smaller, 48.4\% to 49.2\%. Most of the difference comes from raw
+reuse, which gives 36.72 to 40.17 millinats in the new runs and
+50.42 originally. With frames these errors are 18.90 to 20.41
+and 20.54 millinats. The 6,144 main handoffs exclude these repeats.

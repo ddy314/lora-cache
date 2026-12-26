@@ -1,5 +1,9 @@
 # Does an old handoff or the current read explain the change?
 
+**Measurements in this release.** We ran the two live schedules on both models. The additional crossed trajectories described below cover 0.5B only.
+
+## Original design
+
 The two opening-writer schedules give a puzzle. On 0.5B, frames bring the attention outputs at fixed replay states closer to their targets even when the opening writer returns, but the live decoder KL increases on those turns. A reset control replaces past rows with each writer's fresh replay and changes the context that created them. A different question is what happens if every past row still comes from a real handoff trajectory.
 
 ## Fixed comparison

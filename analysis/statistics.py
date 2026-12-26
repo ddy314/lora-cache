@@ -139,10 +139,14 @@ def owner_effect(model, task, root=EVIDENCE):
 def directed(info):
     """Hold the writer, continuation and reference fixed across directed fits."""
     names = ("frame", "pair8", "free8", "pair16", "free16", "pairD", "ridgeKV")
+    if "capacity" not in info:
+        names = ("frame", "pair8", "pairD", "ridgeKV")
     differences = []
     for task in TASKS:
         cases = [{} for _ in range(128)]
         for tag in ("ordered", "capacity"):
+            if tag not in info:
+                continue
             for row in info[tag][task]["rows"]:
                 target = cases[row["index"]]
                 for method, v in row["scores"].items():
@@ -201,6 +205,8 @@ def followup(model, root=EVIDENCE):
     }
     controls = {}
     for tag in ("intervene", "ordered", "capacity"):
+        if tag not in info:
+            continue
         sub = info[tag]
         for task in (*TASKS, "all"):
             cases = [x for t in TASKS if task in [t, "all"] for x in sub[t]["rows"]]
@@ -296,12 +302,11 @@ def full(root=EVIDENCE):
         geometry={m: geometry(m, root) for m in MODELS},
         timing={m: seconds(m, root) for m in AUX},
         followup={m: followup(m, root) for m in AUX},
-        history={m: {t: history_effect(m, t, root) for t in ("coqa", "bfcl")} for m in AUX},
+        history={m: {t: history_effect(m, t, root) for t in ("coqa", "bfcl")} for m in ("q05",)},
         longer=longer(root),
         peft_docs=peft_documents(root),
-        peft_budget=peft_documents(root, compact=True),
-        budget={m: budgets(m, root) for m in AUX},
-        ceiling={m: budgeted_generation(m, root) for m in AUX},
+        budget={m: budgets(m, root) for m in ("q05",)},
+        ceiling={m: budgeted_generation(m, root) for m in ("q05",)},
     )
 
 
