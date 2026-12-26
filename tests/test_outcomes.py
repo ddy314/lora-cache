@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from analysis.outcomes import transitions
+from analysis.outcomes import budget_contrast, transitions
 from analysis.records import BASIC
 
 
@@ -52,3 +52,29 @@ def test_condition_on_reference_then_resample(monkeypatch):
     assert z["repaired"]["raw_minus_frame"] == [-0.25] * 3
     assert z["lost"]["counts"]["raw"] == 3 * N // 2
     assert z["repaired"]["counts"]["frame"] == 3 * N // 4
+
+
+def test_sql_scores_share_their_earlier_tokens():
+    x = np.array([[1, 1, 0], [0, 0, 0], [0, 1, 1], [0, 0, 1]])
+    y = np.array([[1, 1, 1], [1, 0, 1], [0, 0, 0], [0, 1, 1]])
+    stop = np.array([[1, 1, 0], [0, 0, 0], [1, 0, 0], [0, 0, 1]])
+    db = ["db1", "db1", "db2", "db3"]
+    result = budget_contrast(x, y, stop, db)
+    all_rows = result["all"]
+    assert all_rows["databases"] == 3
+    assert all_rows["counts"]["frame"] == dict(short=2, full=3, gained=2, lost=1)
+    assert all_rows["counts"]["raw"] == dict(short=2, full=2, gained=1, lost=1)
+    for unit in ("question", "database"):
+        assert all_rows[unit]["change"][0] == 0.25
+        assert result["ended"][unit]["change"][0] == 0.5
+        assert result["capped"][unit]["change"][0] == 0.0
+        assert result["capped"][unit]["gap256"][0] == 0.5
+    fixed = budget_contrast(x, x, np.ones_like(x), db)
+    assert set(fixed) == {"all", "ended"}
+    assert fixed["ended"]["database"]["change"] == [0.0, 0.0, 0.0]
+    with pytest.raises(ValueError, match="already at EOS"):
+        budget_contrast(x, y, np.ones_like(x), db)
+    with pytest.raises(ValueError, match="binary"):
+        budget_contrast(x / 2, y, stop, db)
+    with pytest.raises(ValueError, match="per question"):
+        budget_contrast(x, y, stop, db[:-1])

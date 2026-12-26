@@ -106,3 +106,77 @@ def conditional(s, *, clustered=False, seed=SEED):
             raw_minus_frame=estimate(rates[raw] - rates[frame], sampled[:, raw] - sampled[:, frame]),
         )
     return result
+
+
+def budget_contrast(short, full, stop, databases):
+    """SQL scores at two cuts of each generation. Columns are native, raw and frames."""
+    before, after, stop = map(np.asarray, (short, full, stop))
+    db = np.asarray(databases)
+    n = db.size
+    if not n or db.shape != (n,) or any(a.shape != (n, 3) for a in (before, after, stop)):
+        raise ValueError("Expected one database and three paired outcomes per question")
+    if not all(np.isin(a, (0, 1)).all() for a in (before, after, stop)):
+        raise ValueError("Use binary execution grades and end-token flags")
+    if ((before != after) & stop.astype(bool)).any():
+        raise ValueError("An answer already at EOS cannot change at a later cut")
+    before = before.astype(int)
+    after = after.astype(int)
+    intact = stop[:, 0].astype(bool)
+    report = {}
+    for group, mask in (("all", np.ones(n, bool)), ("ended", intact), ("capped", ~intact)):
+        if not mask.any():
+            continue
+        x, y, clusters = before[mask], after[mask], db[mask]
+        short_gap = x[:, 2] - x[:, 1]
+        full_gap = y[:, 2] - y[:, 1]
+        differences = np.column_stack((short_gap, full_gap, full_gap - short_gap))
+        summary = dict(n=len(x), databases=len(np.unique(clusters)))
+        summary["counts"] = {
+            m: dict(
+                short=int(x[:, j].sum()),
+                full=int(y[:, j].sum()),
+                gained=int((y[:, j] > x[:, j]).sum()),
+                lost=int((y[:, j] < x[:, j]).sum()),
+            )
+            for j, m in enumerate(BASIC)
+        }
+        a, b = summary["counts"]["raw"], summary["counts"]["frame"]
+        assert differences[:, 2].sum() == (b["gained"] - b["lost"]) - (a["gained"] - a["lost"])
+        for unit, labels in (("question", np.arange(len(x))), ("database", clusters)):
+            sample = weights(np.random.default_rng(SEED), labels) @ differences
+            summary[unit] = {
+                k: estimate(differences[:, j].mean(), sample[:, j])
+                for j, k in enumerate(("gap96", "gap256", "change"))
+            }
+        report[group] = summary
+    assert sum(v["n"] for k, v in report.items() if k != "all") == n
+    return report
+
+
+def sql_budget(root=EVIDENCE):
+    report, rows = {}, []
+    for reader in ("sql", "sql2"):
+        tab = load_table("q7", "long-" + reader, root)
+        cols = [tab[key].to_numpy().reshape(N, 3) for key in ("short_score", "score", "short_eos")]
+        assert np.array_equal(tab["method"].to_numpy().reshape(N, 3), np.tile(BASIC, (N, 1)))
+        db = tab["cluster"].to_numpy().reshape(N, 3)
+        assert (db == db[:, :1]).all()
+        report[reader] = budget_contrast(*cols, db[:, 0])
+        for group, result in report[reader].items():
+            row = dict(reader=reader, replay_at_96=group, n=result["n"], databases=result["databases"])
+            for method, counts in result["counts"].items():
+                row.update({f"{method}_{key}": v for key, v in counts.items()})
+            for k in ("gap96", "gap256", "change"):
+                center, lo, hi = result["question"][k]
+                _, ldb, hdb = result["database"][k]
+                row.update(
+                    {
+                        k: center,
+                        k + "_lo": lo,
+                        k + "_hi": hi,
+                        k + "_database_lo": ldb,
+                        k + "_database_hi": hdb,
+                    }
+                )
+            rows.append(row)
+    return report, rows

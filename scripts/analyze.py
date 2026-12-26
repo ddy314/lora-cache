@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from analysis.feedback import recovery
-from analysis.outcomes import conditional, paired_outcomes
+from analysis.outcomes import conditional, paired_outcomes, sql_budget
 from analysis.records import AUX, EVIDENCE, METHODS, MODELS, ROOT, TASKS, Study, aux
 from analysis.statistics import direction_profile, full, sensitivity
 from src.records import publish
@@ -137,6 +137,8 @@ def generate(root, dest):
     grades, summary["grade_changes"] = paired_outcomes(s, root)
     summary["conditional"] = dict(prompt=conditional(s), cluster=conditional(s, clustered=True))
     summary["recovery"] = {m: recovery(m, root) for m in AUX}
+    summary["sql_budget"], budgets = sql_budget(root)
+    spreadsheet(dest / "sql-budget.csv", budgets)
     spreadsheet(dest / "outcomes.csv", grades)
     spreadsheet(dest / "cells.csv", data)
     spreadsheet(dest / "contrasts.csv", changes)
