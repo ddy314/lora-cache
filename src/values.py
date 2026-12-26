@@ -56,8 +56,9 @@ def bank_for(dec, methods, experts=None, *, exported=False):
     ident = Values.identity(dec.n, dec.h, dec.d).to(dec.device)
     bank = {"ident": {k: ident for k in [*experts, "base"]}}
     primary = "frame" if "frame" in methods else "read"
+    additional = {rule + str(r) for rule in ("select", "even") for r in (32, 64, 128)}
     for tag in dict.fromkeys(primary if m == "self" else m for m in methods):
-        if tag not in OPTIONS:
+        if tag not in OPTIONS and not (exported and tag in additional):
             continue
         bank[tag] = {"base": ident}
         for x in experts:

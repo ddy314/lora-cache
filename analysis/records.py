@@ -18,6 +18,8 @@ LAYOUTS = dict(q05=(24, 2, 7, 64), sm17=(24, 32, 1, 64), q4=(36, 8, 4, 128), q7=
 TASKS = ("tool", "sql", "qa")
 TASK_NAMES = ("BFCL", "Spider", "HotpotQA")
 METHODS = ("native", "raw", "tail32", "pre", "neutral", "rebase", "matched", "r8", "frame", "self")
+ALLOCATIONS = tuple(rule + str(r) for r in (32, 64, 128) for rule in ("even", "select"))
+CEILING = ("native", "raw", *ALLOCATIONS, "frame", "self")
 LABELS = (
     "Replay",
     "Raw",

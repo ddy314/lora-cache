@@ -5,6 +5,7 @@ import numpy as np
 from analysis.records import (
     AUX,
     BASIC,
+    CEILING,
     EVIDENCE,
     METHODS,
     MODELS,
@@ -275,6 +276,7 @@ def full(root=EVIDENCE):
         peft_docs=peft_documents(root),
         peft_budget=peft_documents(root, compact=True),
         budget={m: budgets(m, root) for m in AUX},
+        ceiling={m: budgeted_generation(m, root) for m in AUX},
     )
 
 
@@ -484,3 +486,47 @@ def direction_profile(s):
                     )
                 )
     return profiles
+
+
+def budgeted_generation(model, root=EVIDENCE):
+    """Ten methods in the original batch geometry, including six rank allocations."""
+    table = load_table(model, "ceiling", root)
+    ref = load_table(model, "main", root)
+    keys = ("kl", "same", "tv", "flip", "score")
+    y = np.stack([table[k].to_numpy().reshape(len(TASKS), N, len(CEILING)) for k in keys], axis=-1)
+    rng = np.random.default_rng(SEED)
+    draw = np.mean(
+        [
+            (weights(rng, np.arange(N)) @ t.reshape(N, -1)).reshape(REPS, len(CEILING), len(keys))
+            for t in y
+        ],
+        axis=0,
+    )
+    mean = y.mean(axis=(0, 1))
+    out = {}
+    raw, frame = CEILING.index("raw"), CEILING.index("frame")
+    for i, k in enumerate(CEILING):
+        rec = out[k] = dict(
+            kl=estimate(mean[i, 0], draw[:, i, 0]),
+            same=estimate(mean[i, 1], draw[:, i, 1]),
+            tasks={
+                t: dict(zip(keys, y[j, :, i].mean(0).tolist(), strict=True)) for j, t in enumerate(TASKS)
+            },
+        )
+        if k in METHODS:
+            previous = ref["kl"].to_numpy().reshape(len(TASKS), N, len(METHODS))[:, :, METHODS.index(k)]
+            rec["max_repeat_kl_change"] = float(abs(y[:, :, i, 0] - previous).max())
+        if k.startswith(("even", "select")):
+            rec["retained"] = estimate(
+                (mean[raw, 0] - mean[i, 0]) / (mean[raw, 0] - mean[frame, 0]),
+                (draw[:, raw, 0] - draw[:, i, 0]) / (draw[:, raw, 0] - draw[:, frame, 0]),
+            )
+            comparators = [("frame", frame)]
+            if k.startswith("select"):
+                comparators.append(("even", CEILING.index(k.replace("select", "even"))))
+            for name, a in comparators:
+                rec["minus_" + name] = {
+                    key: estimate(mean[i, j] - mean[a, j], draw[:, i, j] - draw[:, a, j])
+                    for j, key in enumerate(keys[:2])
+                }
+    return out

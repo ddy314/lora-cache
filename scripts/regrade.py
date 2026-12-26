@@ -2,7 +2,7 @@
 
 import argparse
 
-from analysis.records import MODELS, ROOT, TASKS, read
+from analysis.records import AUX, MODELS, ROOT, TASKS, read
 from src.judge import judge
 from src.tasks import cases
 
@@ -17,6 +17,8 @@ def run(models, tasks, allow_missing=False):
             tags = ["main"] + (
                 ["long-sql", "long-sql2", "long-base"] if model == "q7" and task == "sql" else []
             )
+            if model in AUX:
+                tags.append("ceiling")
             for tag in tags:
                 folder = ROOT / "results" / model / tag / task
                 if allow_missing and not (folder / "manifest.json").is_file():

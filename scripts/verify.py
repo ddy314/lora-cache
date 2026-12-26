@@ -5,10 +5,12 @@ import hashlib
 from pathlib import Path
 
 import numpy as np
+import pyarrow.compute as pc
 
 from analysis.records import (
     AUX,
     BASIC,
+    CEILING,
     EVIDENCE,
     LAYOUTS,
     LENGTHS,
@@ -34,6 +36,7 @@ from src.spectral import audit, output_zero, parity_audit
 def checksums(root):
     expected = {f"{m}/{s}" for m in MODELS for s in ("main.parquet", "studies.json.gz")}
     expected |= {f"q7/long-{tag}.parquet" for tag in ("sql", "sql2", "base")}
+    expected |= {f"{m}/ceiling.parquet" for m in AUX}
     done = set()
     for line in (root / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split("  ")
@@ -80,8 +83,12 @@ def index(model, tag, root):
     pool = read(ROOT / "configs/common.json")
     table = load_table(model, tag, root)
     meta = aux(model, root)[tag]
-    tasks = TASKS if tag == "main" else ["sql"]
-    order = METHODS if tag == "main" else BASIC if tag != "long-base" else ("native",)
+    full = tag in ("main", "ceiling")
+    tasks = TASKS if full else ["sql"]
+    if full:
+        order = METHODS if tag == "main" else CEILING
+    else:
+        order = BASIC if tag != "long-base" else ("native",)
     assert table.num_rows == len(tasks) * len(order) * N
     count = traces(table)
     for t, task in enumerate(tasks):
@@ -99,9 +106,11 @@ def index(model, tag, root):
         assert args["check"] or tag == "long-base"
         if model == "sm17":
             assert len(manifest["parts"]) == 3 and args["lock_probes"] and args["exported"]
-        bound = LIMITS[task] if tag == "main" else 256
+        if tag == "ceiling":
+            assert args["exported"] and model in AUX
+        bound = LIMITS[task] if full else 256
         assert manifest["generation"] == bound
-        reader = roles(model)[t] if tag == "main" else tag[5:]
+        reader = roles(model)[t] if full else tag[5:]
         writers = [s for s in roles(model) if s != reader] if tag != "long-base" else ["rag"]
         assert manifest["reader"] == reader and manifest["writers"] == writers
 
@@ -125,7 +134,7 @@ def index(model, tag, root):
         n = col("n")
         steps = col("steps")
         assert (n == np.minimum(steps[:, :1], args["probes"])).all()
-        if tag == "main":
+        if full:
             assert (n == steps[:, :1]).all() and all(
                 rows[k].null_count == len(rows)
                 for k in ["short_score", "short_same", "short_steps", "short_eos", "short_valid"]
@@ -151,6 +160,38 @@ def index(model, tag, root):
         if task == "tool":
             assert (col("name") <= col("valid")).all() and (col("score") <= col("name")).all()
     print(model, tag, table.num_rows, "output records,", count, "paired predictions", flush=True)
+
+
+def redone(model, root=EVIDENCE):
+    """Verify the four shared arms before comparing smaller maps in their own run."""
+    original = load_table(model, "main", root)
+    fresh = load_table(model, "ceiling", root)
+    assert original.num_rows == fresh.num_rows == N * len(TASKS) * len(METHODS)
+    checks = ("native", "raw", "frame", "self")
+    for k in checks:
+        previous = original.filter(pc.equal(original["method"], k))
+        current = fresh.filter(pc.equal(fresh["method"], k))
+        assert current.num_rows == N * len(TASKS)
+        for key in (
+            "uid",
+            "sha",
+            "writer",
+            "reader",
+            "tokens",
+            "task",
+            "cluster",
+            "steps",
+            "eos",
+            "same",
+            "score",
+            "text_hash",
+        ):
+            assert current[key].equals(previous[key]), (model, k, key)
+    for task in TASKS:
+        meta = aux(model, root)
+        a, b = [meta[tag][task]["args"] for tag in ("main", "ceiling")]
+        assert all(a[k] == b[k] for k in ("cue", "probes", "max_batch", "limit", "token_budget", "seed"))
+    print(model, "repeated replay, raw, frame and self generations matched.", flush=True)
 
 
 def provenance(m, root):
@@ -413,6 +454,8 @@ def verify(root=EVIDENCE):
         provenance(m, root)
         if m in AUX:
             studies(m, root)
+            index(m, "ceiling", root)
+            redone(m, root)
     for name in ["long-sql", "long-sql2", "long-base"]:
         index("q7", name, root)
     assert list(x["id"] for x in lookup_rows("q05", root)) == list(

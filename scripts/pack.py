@@ -11,7 +11,20 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from analysis.records import AUX, BASIC, EVIDENCE, LIMITS, METHODS, MODELS, ROOT, TASKS, N, read, roles
+from analysis.records import (
+    AUX,
+    BASIC,
+    CEILING,
+    EVIDENCE,
+    LIMITS,
+    METHODS,
+    MODELS,
+    ROOT,
+    TASKS,
+    N,
+    read,
+    roles,
+)
 from src.records import publish
 
 # Greedy outputs and per-step teacher-forced errors live in the same row.
@@ -92,18 +105,18 @@ def generation(root, target, model, tag="main"):
     pool = read(ROOT / "configs/common.json")
     manifests = {}
     records = []
-    for task in TASKS if tag == "main" else ("sql",):
+    for task in TASKS if tag in ("main", "ceiling") else ("sql",):
         path = root / tag / task
         meta = read(path / "manifest.json")
         manifests[task] = meta
         args = meta["args"]
         assert args["model"] == model and args["tag"] == tag and args["split"] == "common"
         assert args["seed"] == pool["seed"] and args["count"] == N
-        if tag == "main":
+        if tag in ("main", "ceiling"):
             assert (
                 meta["generation"] == LIMITS[task] and args["check"] and args["probes"] >= LIMITS[task]
             )
-            order = METHODS
+            order = METHODS if tag == "main" else CEILING
             assert meta["reader"] == roles(model)[TASKS.index(task)]
         else:
             assert meta["generation"] == 256 and args["cut"] == 96
@@ -165,6 +178,7 @@ def pack(model, source, target, primary_only=False):
             meta["train"] = {s: read(path / "train" / (s + ".json")) for s in roles(model)}
         meta["diagnostics"] = {p.stem: read(p) for p in sorted((path / "diagnostics").glob("*.json"))}
         if model in AUX:
+            meta["ceiling"] = generation(path, folder, model, "ceiling")
             for key in ("compiled", "compiled64", "compression"):
                 meta[key] = read(path / (key + ".json"))
             meta["devread"] = read(path / "devread.json")
