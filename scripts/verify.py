@@ -200,6 +200,13 @@ def provenance(m, root):
     assert meta["calibration"]["shape"] == [72, 512]
     assert meta["calibration"]["hf_hidden_max"] == 0 and meta["calibration"]["hf_logit_max"] == 0
     assert meta["calibration"]["impl_split_kl"] < 0.02
+    if "calibration-other" in meta:
+        check = meta["calibration-other"]
+        assert check["device"] != meta["calibration"]["device"]
+        for field in ("model", "shape", "token_sha256"):
+            assert check[field] == meta["calibration"][field]
+        assert check["hf_hidden_max"] == check["hf_logit_max"] == 0
+        assert 0 <= check["impl_split_kl"] < 0.02
     assert meta["chat-calibration"]["args"]["per_task"] == 64
     parity = meta["parity"]
     assert parity["prefix_unchanged"] and parity["one_allocation"]

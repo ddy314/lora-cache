@@ -180,3 +180,49 @@ def sql_budget(root=EVIDENCE):
                 )
             rows.append(row)
     return report, rows
+
+
+def execution_counts(scores, valid):
+    """Partition the observed SQL gap by executability, with raw in the first column."""
+    y, v = np.asarray(scores), np.asarray(valid)
+    if y.ndim != 2 or y.shape[1] != 2 or y.shape != v.shape or not len(y):
+        raise ValueError("Expected raw and frame results for the same queries")
+    if not np.isin(y, (0, 1)).all() or not np.isin(v, (0, 1)).all() or (y > v).any():
+        raise ValueError("Every successful query must be executable")
+    a, b = v.astype(bool).T
+    x, z = y.astype(int).T
+    result = {}
+    for group, mask in (
+        ("both", a & b),
+        ("raw_only", a & ~b),
+        ("frame_only", ~a & b),
+        ("neither", ~a & ~b),
+    ):
+        result[group] = dict(
+            n=int(mask.sum()),
+            raw=int(x[mask].sum()),
+            frame=int(z[mask].sum()),
+            raw_only_correct=int((mask & (x > z)).sum()),
+            frame_only_correct=int((mask & (x < z)).sum()),
+            net_raw=int((x[mask] - z[mask]).sum()),
+        )
+    assert sum(v["n"] for v in result.values()) == len(y)
+    assert sum(v["net_raw"] for v in result.values()) == int((x - z).sum())
+    return result
+
+
+def sql_execution(s, root=EVIDENCE):
+    tag = TASKS.index("sql")
+    model = s.models.index("q7")
+    main = [
+        np.stack([s(k, method)[model, tag] for method in ("raw", "frame")], axis=1)
+        for k in ("score", "valid")
+    ]
+    result = {"main": execution_counts(*main)}
+    for reader in ("sql", "sql2"):
+        tab = load_table("q7", "long-" + reader, root)
+        for limit, prefix in ((96, "short_"), (256, "")):
+            result[f"{reader}_{limit}"] = execution_counts(
+                *(tab[prefix + k].to_numpy().reshape(N, 3)[:, 1:] for k in ("score", "valid"))
+            )
+    return result

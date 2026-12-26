@@ -174,6 +174,8 @@ def pack(model, source, target, primary_only=False, *, seed_study=None):
     if not primary_only:
         for tag in ["parity", "calibration", "chat-calibration", "frames", "width"]:
             meta[tag] = read(path / (tag + ".json"))
+        if (path / "calibration-other.json").is_file():
+            meta["calibration-other"] = read(path / "calibration-other.json")
         if model != "q7":
             meta["train"] = {s: read(path / "train" / (s + ".json")) for s in roles(model)}
         meta["diagnostics"] = {p.stem: read(p) for p in sorted((path / "diagnostics").glob("*.json"))}

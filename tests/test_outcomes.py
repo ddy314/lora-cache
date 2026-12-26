@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from analysis.outcomes import budget_contrast, transitions
+from analysis.outcomes import budget_contrast, execution_counts, transitions
 from analysis.records import BASIC
 
 
@@ -78,3 +78,16 @@ def test_sql_scores_share_their_earlier_tokens():
         budget_contrast(x / 2, y, stop, db)
     with pytest.raises(ValueError, match="per question"):
         budget_contrast(x, y, stop, db[:-1])
+
+
+def test_partition_execution_gap():
+    data = [[1, 0], [0, 1], [1, 0], [0, 0], [1, 0], [0, 0]]
+    masks = [[1, 1], [1, 1], [1, 0], [0, 1], [1, 1], [0, 0]]
+    out = execution_counts(data, masks)
+    assert out["both"] == dict(n=3, raw=2, frame=1, raw_only_correct=2, frame_only_correct=1, net_raw=1)
+    assert out["raw_only"]["net_raw"] == 1
+    assert out["frame_only"]["net_raw"] == 0 and out["neither"]["n"] == 1
+    with pytest.raises(ValueError, match="executable"):
+        execution_counts(data, np.zeros_like(masks))
+    with pytest.raises(ValueError, match="same queries"):
+        execution_counts(data, masks[1:])
