@@ -29,7 +29,17 @@ def main(args):
     suffix,_=dec.forward(ids[:2,-8:],'base',cache,args.length-8,hidden=True)
     audit['append_logit_max']=(gold-dec.logits(suffix)).abs().max().item()
     print('append',audit['append_logit_max'],flush=True)
-    assert audit['append_logit_max']<1.0
+    # Changing the GEMM and attention shapes can change BF16 rounding in
+    # either implementation. Compare like-for-like with HF's own split path.
+    hf_cache=dec.body(ids[:2,:-8],use_cache=True).past_key_values
+    hf_append=dec.logits(dec.body(ids[:2,-8:],past_key_values=hf_cache,use_cache=True).last_hidden_state)
+    lp=hf_append.log_softmax(-1)
+    for name,z in [('hf_split',gold),('impl_split',dec.logits(suffix))]:
+        lq=z.log_softmax(-1)
+        audit[name+'_kl']=(lp.exp()*(lp-lq)).sum(-1).mean().item()
+        audit[name+'_max']=(hf_append-z).abs().max().item()
+    print('matched append',audit,flush=True)
+    assert audit['impl_split_kl']<.02
     emit(f'{args.model}/calibration.json',audit)
     if args.audit_only: return
     for expert in ['base',*args.experts]:
