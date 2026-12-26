@@ -98,3 +98,20 @@ def test_failed_calibration_leaves_peft_state_unchanged():
     with Session(m, 64):
         with pytest.raises(ValueError, match="Session"):
             calibrate(m, "second", blocks())
+
+
+def test_two_streams_have_equal_weight_after_normalization():
+    from value_frames import calibrate_budgeted
+
+    model = model_pair("qwen3")
+    first = Block(torch.randint(0, 90, (1, 16)), 7)
+    second = Block(torch.randint(0, 90, (1, 13)), 10)
+    a = calibrate(model, "second", [first], second=[second], rank=3)
+    # Duplicating just one entire stream cannot change its relative weight.
+    b = calibrate(model, "second", [second, second, second], second=[first], rank=3)
+    c = calibrate_budgeted(model, "second", [first], second=[second], ceiling=64, max_head_rank=3)
+    for z in (b, c.values):
+        torch.testing.assert_close(a.mat, z.mat)
+        torch.testing.assert_close(a.bias, z.bias)
+    with pytest.raises(ValueError, match="At least one"):
+        calibrate(model, "second", [first], second=[])

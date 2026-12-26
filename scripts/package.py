@@ -30,6 +30,7 @@ FORMATS = {
     "configs": (".json",),
     "docs": (".md",),
     "evidence": (".parquet", ".gz"),
+    "replications": (".parquet", ".gz"),
     "examples": (".py", ".jsonl"),
     "reports": (".csv", ".json"),
     "scripts": (".py",),
@@ -162,6 +163,9 @@ def project():
     out.update({"paper/" + k: v for k, v in sources().items()})
     for key in [
         "evidence/SHA256SUMS",
+        "replications/retrained/SHA256SUMS",
+        "replications/frozen/SHA256SUMS",
+        "reports/replications.json",
         "reports/estimates.json",
         "reports/outcomes.csv",
         "artifacts/explorer.html",
@@ -252,8 +256,61 @@ Upstream models and datasets retain their own terms.
     return out
 
 
+def peft_example():
+    """A standalone example for users who only need the exported adapters."""
+    info = state("q05")["compiled64"]
+    if info["sites"] != 64 or info["comparison"]["flip"] != 0 or not info["prefix_unchanged"]:
+        raise ValueError("Expected the verified compact 0.5B export")
+    items = {
+        x: ROOT / x for x in ["examples/compiled_handoff.py", "scripts/fetch.py", "configs/assets.json"]
+    }
+    for name, stat in info["experts"].items():
+        base = Path("tmp/compiled/q05-select64") / name
+        conf = text(ROOT / base / "adapter_config.json")
+        if (
+            set(conf["rank_pattern"].values()) | {conf["r"]} != set(stat["ranks"])
+            or not conf["lora_bias"]
+        ):
+            raise ValueError(name)
+        if (ROOT / base / "adapter_model.safetensors").stat().st_size != stat["bytes"]:
+            raise ValueError(name)
+        for file in ("adapter_model.safetensors", "adapter_config.json"):
+            items[(base / file).as_posix()] = ROOT / base / file
+    items["requirements.txt"] = b"""torch>=2.14.0,<2.15
+transformers==4.57.6
+peft==0.18.1
+accelerate==1.14.0
+safetensors==0.8.0
+"""
+    items["README.txt"] = b"""One KV Cache for Many LoRA Experts
+Standalone PEFT example for Qwen2.5-0.5B-Instruct
+
+This folder contains three locally trained adapters. Each incorporates a
+learned affine value map. All exported ranks are at most 64. The writer
+uses the tool adapter, then the reading adapter answers the question.
+The base model is fetched from its original repository at a pinned revision.
+
+Install a suitable PyTorch build, then run from this folder with Python 3.12.
+
+    python -m pip install -r requirements.txt
+    python scripts/fetch.py q05
+    python examples/compiled_handoff.py --verify
+
+Use --device cpu for FP32 or --device cuda for bfloat16. To supply a document,
+pass --document notes.txt --question "Where does the conference take place?"
+Only the optional --verify check makes a CPU copy of the prefix to check
+that its addresses and contents remain unchanged. These adapters use PEFT
+lora_bias. Keep them unmerged. A warning about merging into a bias-free
+layer is expected. Do not apply any additional value transforms.
+
+Check the files with sha256sum -c SHA256SUMS on Linux. The demonstration
+uses one process and one active request. It does not require value_frames.
+"""
+    return items
+
+
 def main():
-    choices = ("paper-source", "one-kv-cache", "q05-demo", "adapters", "controls")
+    choices = ("paper-source", "one-kv-cache", "q05-demo", "adapters", "controls", "q05-peft")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--only", choices=choices, nargs="+", default=choices[:2])
     a = p.parse_args()
@@ -262,6 +319,8 @@ def main():
             bundle(name, article())
         elif name == "one-kv-cache":
             bundle(name, project(), prefix=PROJECT + "/")
+        elif name == "q05-peft":
+            bundle(name, peft_example(), prefix="q05-peft/")
         elif name == "controls":
             controls = {k: v for m in MODELS for k, v in verify(m, True).items()}
             bundle(name, controls, manifest="tmp/controls.sha256")

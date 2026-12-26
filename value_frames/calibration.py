@@ -71,25 +71,39 @@ def _capture(body, ids, pos):
 
 @torch.inference_mode()
 def calibrate(
-    model, adapter: str, blocks: Iterable[Block], *, rank=8, ridge=0.05, radius=0.65
+    model,
+    adapter: str,
+    blocks: Iterable[Block],
+    *,
+    second: Iterable[Block] | None = None,
+    rank=8,
+    ridge=0.05,
+    radius=0.65,
 ) -> Values:
     """Fit a bidirectional value frame against the disabled-adapter base.
 
     Use an eval-mode PEFT causal LM on one device, outside a Session. Supply
-    representative input IDs, without padding or labels. This convenience
-    interface pools one stream. The paper mixes two separately normalized
-    streams using the batch programs in scripts/.
+    representative input IDs without padding or labels. Supply second to give
+    two streams equal weight after separately normalizing their read moments.
     """
     if not (isinstance(rank, int) and rank >= 0 and 0 < radius < 1 and ridge > 0):
         raise ValueError("Need nonnegative rank, positive ridge and 0 < radius < 1")
-    moments = _stream(model, adapter, blocks)
+    moments = _mixture(model, adapter, blocks, second)
     mat, bias, _ = fit(moments, rank=rank, lam=ridge, cap=radius)
     return Values.create(mat, bias)
 
 
 @torch.inference_mode()
 def calibrate_budgeted(
-    model, adapter: str, blocks: Iterable[Block], *, ceiling=64, max_head_rank=8, ridge=0.05, radius=0.65
+    model,
+    adapter: str,
+    blocks: Iterable[Block],
+    *,
+    second: Iterable[Block] | None = None,
+    ceiling=64,
+    max_head_rank=8,
+    ridge=0.05,
+    radius=0.65,
 ) -> Allocation:
     """Fit maps under a ceiling on the exported ranks of both V and O in each layer.
 
@@ -109,9 +123,17 @@ def calibrate_budgeted(
         att = layer.self_attn
         caps.append(directions(ceiling, width(att.v_proj), width(att.o_proj), groups))
     menu = RankMenu(
-        _stream(model, adapter, blocks), max_head_rank=max_head_rank, ridge=ridge, radius=radius
+        _mixture(model, adapter, blocks, second), max_head_rank=max_head_rank, ridge=ridge, radius=radius
     )
     return menu.choose(caps)
+
+
+def _mixture(model, adapter, blocks, second):
+    primary = _stream(model, adapter, blocks)
+    if second is None:
+        return primary
+    other = _stream(model, adapter, second)
+    return {k: (v + other[k]) * 0.5 for k, v in primary.items()}
 
 
 def _stream(model, adapter, blocks):

@@ -8,7 +8,7 @@ import torch
 from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from value_frames import Block, calibrate
+from value_frames import Block, calibrate, calibrate_budgeted, compile_adapter
 
 
 def blocks(tok, source, stride):
@@ -26,6 +26,12 @@ def blocks(tok, source, stride):
 def main(args):
     if args.out.exists():
         raise FileExistsError(f"Choose a new output path: {args.out}")
+    if args.compile is not None and (
+        args.compile.exists()
+        or args.compile.resolve() in [args.out.resolve(), *args.out.resolve().parents]
+        or args.out.resolve() in args.compile.resolve().parents
+    ):
+        raise FileExistsError("Choose a separate, new directory for the PEFT export")
     tok = AutoTokenizer.from_pretrained(args.base, local_files_only=True)
     dtype = torch.bfloat16 if args.device == "cuda" else torch.float32
     lm = AutoModelForCausalLM.from_pretrained(
@@ -39,9 +45,21 @@ def main(args):
     model = PeftModel.from_pretrained(
         lm, args.adapter, local_files_only=True, adapter_name="expert", autocast_adapter_dtype=False
     ).eval()
-    frame = calibrate(model, "expert", blocks(tok, args.input, args.stride), rank=args.rank)
+    stream = blocks(tok, args.input, args.stride)
+    second = blocks(tok, args.second, args.stride) if args.second is not None else None
+    if args.ceiling is None:
+        frame = calibrate(model, "expert", stream, second=second, rank=args.rank)
+        ranks = args.rank
+    else:
+        plan = calibrate_budgeted(
+            model, "expert", stream, second=second, ceiling=args.ceiling, max_head_rank=args.rank
+        )
+        frame, ranks = plan.values, plan.ranks
     frame.save(args.out)
     print("Saved", args.out, tuple(frame.mat.shape))
+    if args.compile is not None:
+        saved = compile_adapter(model, "expert", frame, args.compile, rank=ranks)
+        print("Saved PEFT adapter", args.compile, "with projection ranks", sorted(set(saved.values())))
 
 
 if __name__ == "__main__":
@@ -51,6 +69,9 @@ if __name__ == "__main__":
     p.add_argument(
         "--device", choices=["cpu", "cuda"], default="cuda" if torch.cuda.is_available() else "cpu"
     )
-    p.add_argument("--rank", type=int, default=8)
+    p.add_argument("--second", type=Path, help="Optional second JSONL stream with equal weight")
+    p.add_argument("--compile", type=Path, help="Export a standard PEFT adapter into a new directory")
+    p.add_argument("--ceiling", type=int, help="Maximum rank of V and O, including native LoRA")
+    p.add_argument("--rank", type=int, default=8, help="Maximum frame rank per KV head")
     p.add_argument("--stride", type=int, default=1)
     main(p.parse_args())
