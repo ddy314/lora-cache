@@ -135,6 +135,28 @@ def owner_effect(model, task, root=EVIDENCE):
     )
 
 
+def directed(info):
+    """Hold the writer, continuation and reference fixed across directed fits."""
+    names = ("frame", "pair8", "free8", "pair16", "free16", "pairD", "ridgeKV")
+    differences = []
+    for task in TASKS:
+        cases = [{} for _ in range(128)]
+        for tag in ("ordered", "capacity"):
+            for row in info[tag][task]["rows"]:
+                target = cases[row["index"]]
+                for method, v in row["scores"].items():
+                    if method in target:
+                        np.testing.assert_allclose(target[method], v[0], atol=2e-6)
+                    else:
+                        target[method] = v[0]
+        differences.append([[c[k] - c["frame"] for k in names] for c in cases])
+    x = np.asarray(differences)
+    rng = np.random.default_rng(SEED)
+    draws = np.mean([weights(rng, np.arange(128)) @ t for t in x], axis=0)
+    mean = x.mean((0, 1))
+    return {name: estimate(mean[i], draws[:, i]) for i, name in enumerate(names)}
+
+
 def followup(model, root=EVIDENCE):
     info = aux(model, root)
     lookup = list(lookup_rows(model, root))
@@ -177,7 +199,7 @@ def followup(model, root=EVIDENCE):
         "range": [min(x["tokens"] for x in docs), max(x["tokens"] for x in docs)],
     }
     controls = {}
-    for tag in ("intervene", "ordered"):
+    for tag in ("intervene", "ordered", "capacity"):
         sub = info[tag]
         for task in (*TASKS, "all"):
             cases = [x for t in TASKS if task in [t, "all"] for x in sub[t]["rows"]]
@@ -196,6 +218,7 @@ def followup(model, root=EVIDENCE):
         lookup=retrieval,
         document=document,
         controls=controls,
+        directed=directed(info),
     )
 
 

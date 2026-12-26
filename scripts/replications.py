@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from analysis.records import EVIDENCE, ROOT, TASKS, aux
+from analysis.statistics import owner_effect
 from scripts.compare import compare
 from scripts.frozen import digest
 from scripts.verify import index, provenance, studies
@@ -41,7 +42,15 @@ def run(folder=ROOT / "replications"):
         record = compare("q05", root, EVIDENCE)
         if label == "retrained":
             provenance("q05", root)
-            studies("q05", root)
+            # The retraining replication preceded the additional per-pair rank fits.
+            studies("q05", root, capacity=False)
+            record["owner_interactions"] = {
+                t: {
+                    "original": owner_effect("q05", t)["interaction"],
+                    "repeat": owner_effect("q05", t, root)["interaction"],
+                }
+                for t in ("bfcl", "coqa")
+            }
             details = {}
             for name, x in current["train"].items():
                 old = original["train"][name]

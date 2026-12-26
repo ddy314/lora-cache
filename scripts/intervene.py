@@ -34,6 +34,40 @@ VARIANTS = [
 ] + [f"mix{r}" for r in RANKS]
 
 
+CAPACITY = ["native", "raw", "frame", "pair8", "free8", "pair16", "free16"]
+DIRECTED = ("pair8", "free8", "pair16", "free16", "pairD", "ridgeKV")
+
+
+def capacity_fits(model):
+    """Reuse both collections from pairfit.py, leaving the original files unchanged."""
+    from safetensors.torch import save_file
+
+    from scripts.pairfit import combine
+    from value_frames.core import fit
+
+    path = Path("tmp/pairs") / model
+    for task in ("sql", "tool", "qa"):
+        reader, writers = pairs(model, task)
+        for writer in writers:
+            mom = combine(path, writer, reader, "read")
+            stem = f"{writer}_{reader}"
+            old = load_file(str(path / f"{stem}.safetensors"))
+            out = {}
+            for method, k, radius in [
+                ("pair8", 8, 0.65),
+                ("free8", 8, None),
+                ("pair16", 16, 0.65),
+                ("free16", 16, None),
+            ]:
+                mat, bias, _ = fit(mom, k, 0.05, radius)
+                out[method + "_mat"] = mat
+                out[method + "_bias"] = bias
+            for name in ("pair8_mat", "pair8_bias"):
+                torch.testing.assert_close(out[name], old[name], rtol=1e-6, atol=1e-7)
+            save_file(out, str(path / f"{stem}_capacity.safetensors"))
+            print("calibrated", writer, reader, flush=True)
+
+
 def make_bank(d):
     OPTIONS.update({f"mix{r}": dict(loss="mix", rank=r) for r in RANKS})
     OPTIONS.update(
@@ -61,7 +95,7 @@ def patch(buf, method, native, raw, transform, ordered, d):
         dst.copy_(native if method == "native" else raw)
         return
     dst[:, 0].copy_(native[:, 0] if method in ["oracleK", "oracleKframe"] else raw[:, 0])
-    if method in ["pair8", "pairD", "ridgeKV"]:
+    if method in DIRECTED:
         mat = ordered[method + "_mat"]
         bias = ordered[method + "_bias"]
         if method == "ridgeKV":
@@ -89,8 +123,9 @@ def measure(x, lens, cue, gold, d, r, w, bank, group):
         batch[i, : len(t) - 1] = torch.tensor(t[:-1])
     suffix = torch.cat([cue, batch.to(d.device)], 1)
     t = suffix.shape[1]
+    tag = "_capacity" if "free16" in VARIANTS else ""
     ordered = (
-        load_file(f"tmp/pairs/{d.name}/{w}_{r}.safetensors", device=d.device)
+        load_file(f"tmp/pairs/{d.name}/{w}_{r}{tag}.safetensors", device=d.device)
         if "pair8" in VARIANTS
         else None
     )
@@ -139,6 +174,8 @@ def measure(x, lens, cue, gold, d, r, w, bank, group):
 
 @torch.inference_mode()
 def run(a):
+    if getattr(a, "capacity", False):
+        capacity_fits(a.model)
     d = Decoder(a.model, experts(a.model))
     folder = "ordered" if a.ordered else "intervene"
     if getattr(a, "budgeted", False):
@@ -155,6 +192,10 @@ def run(a):
                 )
                 for k in experts(a.model)
             }
+    elif getattr(a, "capacity", False):
+        folder = "capacity"
+        VARIANTS[:] = CAPACITY
+        bank = bank_for(d, ["frame"])
     elif a.ordered:
         VARIANTS[:] = ["native", "raw", "frame", "matched", "pair8", "pairD", "ridgeKV"]
         bank = bank_for(d, VARIANTS)
@@ -221,4 +262,5 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--ordered", action="store_true")
     mode.add_argument("--budgeted", action="store_true", default=argparse.SUPPRESS)
+    mode.add_argument("--capacity", action="store_true", default=argparse.SUPPRESS)
     run(p.parse_args())

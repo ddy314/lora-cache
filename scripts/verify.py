@@ -232,7 +232,7 @@ def provenance(m, root):
             previous = anchor
 
 
-def studies(m, root):
+def studies(m, root, *, capacity=True):
     data = aux(m, root)
     common = read(ROOT / "configs/common.json")["tasks"]
     for t, task in enumerate(TASKS):
@@ -240,8 +240,18 @@ def studies(m, root):
         reader = names[t]
         writers = [n for n in names if n != reader]
         merged = {}
-        for tag in ["ordered", "intervene", "limited"]:
+        checks = ["ordered", "intervene", "limited"]
+        if capacity:
+            checks.append("capacity")
+        for tag in checks:
             sub = data[tag][task]
+            if tag == "capacity":
+                assert sub["methods"] == ["native", "raw", "frame", "pair8", "free8", "pair16", "free16"]
+                old = data["ordered"][task]["args"]
+                assert all(
+                    sub["args"][k] == old[k] for k in ("max_batch", "group", "token_budget", "tasks")
+                )
+                assert sub["args"]["capacity"] and not sub["args"]["ordered"]
             assert sub["args"]["probes"] == 16 and sub["args"]["count"] == 128
             assert len(sub["rows"]) == 128
             for i, row in enumerate(sorted(sub["rows"], key=lambda x: x["index"])):

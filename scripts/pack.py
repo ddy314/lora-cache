@@ -183,7 +183,7 @@ def pack(model, source, target, primary_only=False):
                 meta[key] = read(path / (key + ".json"))
             meta["devread"] = read(path / "devread.json")
             meta["pairfit"] = read(path / "pairfit.json")
-            for tag in ["intervene", "ordered", "limited"]:
+            for tag in ["intervene", "ordered", "limited", "capacity"]:
                 meta[tag] = {t: read(path / tag / (t + ".json")) for t in TASKS}
             for tag in ["audited-dialogue", "audited-alternate"]:
                 meta[tag] = {t: batches(path / tag / t) for t in ("coqa", "bfcl")}

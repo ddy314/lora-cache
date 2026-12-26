@@ -1,0 +1,73 @@
+\subsection{The rank of a transfer and the cost of sharing}
+\label{app:capacity}
+
+Width counts coordinates in the cache. Rank here counts directions
+changed by the matrix of a frame. A rank-eight change at each end
+of a transfer can produce a rank-sixteen change between the two,
+since
+\[
+ M_i^{-1}M_j-I=M_i^{-1}(M_j-M_i).
+\]
+There is a converse for two experts. With three or more, even
+perfectly consistent transfers can require a larger budget at
+each endpoint.
+
+Suppose we are given invertible affine transfers obeying the
+composition law of Section~\ref{sec:coordinates}. For this question
+only, allow the shared coordinates to vary freely. Let $A_i$ be
+the linear part of the transfer from expert 1 to $i$, with $A_1=I$.
+Every solution has $M_i=B^{-1}A_i$ for a single invertible $B$.
+Conversely, every such choice realizes all the linear transfers.
+Set the first bias to zero and the others to the given offsets
+from expert 1 to realize the affine parts too. Hence the rank
+charged to expert $i$ is $\rank(A_i-B)$.
+
+Treat these matrices as operators on column vectors for the
+following argument. Let
+\[
+ U=\bigcap_{i=1}^s \ker(A_i-I),\qquad h=d-\dim U .
+\]
+Thus $h$ counts dimensions outside the subspace on which all
+transfers agree.
+
+\begin{theorem}[Rank budgets for shared coordinates]
+\label{thm:capacity}
+For $s\ge 2$ and fixed $h$, every such family admits frames with
+$\rank(M_i-I)\le k_i$ for all $i$ if and only if
+\begin{equation}
+              \sum_{i=1}^s (h-k_i)_+ \ \le\ h .
+              \label{eq:share}
+\end{equation}
+Here each $k_i$ is a nonnegative integer. In particular, the
+sharp uniform budget is $h-\lfloor h/s\rfloor$.
+\end{theorem}
+
+\begin{proof}
+Start with $B$ equal to the identity on $U$. For expert $i$,
+extend the domain by $(h-k_i)_+$ independent vectors, one at a
+time. On each new vector $v$ set $Bv=A_i v$. If the current
+domain is $D$, choose $v$ outside
+$D\cup A_i^{-1}(BD)$. Both are proper subspaces before this
+extension by \eqref{eq:share}, and their union cannot cover the
+space. The extension remains injective. Complete $B$ arbitrarily
+to an isomorphism. It agrees with $A_i$ on a subspace of dimension
+at least $d-h+(h-k_i)_+$, as required.
+
+For sharpness take $A_i=\diag(t_i I_h,I_{d-h})$ for distinct
+nonzero real numbers $t_i$ starting at $t_1=1$. Let $C$ be the
+leading $h\times h$ submatrix of a possible $B$. If
+$\rank(A_i-B)\le k_i$, then
+$\dim\ker(C-t_i I_h)\ge (h-k_i)_+$. Eigenspaces for distinct
+eigenvalues form a direct sum. Their dimensions cannot sum to
+more than $h$.
+\end{proof}
+
+For two experts, $h$ equals the rank of the relative change. The
+condition becomes $k_1+k_2\ge h$ and is necessary for each pair
+individually. This also follows from reflection length in the
+general linear group \citep{huang2017}. In contrast, take three
+distinct scales on sixteen coordinates. Each pair separately
+admits two rank-eight frames. The three together need a uniform
+budget of eleven. The theorem allows a change of shared basis and
+has no norm bound. In our deployed fit the base frame is fixed
+and the inverse is safeguarded. Both are additional constraints.
