@@ -15,6 +15,7 @@ for expert in sql qa tool; do
     cmp tmp/models/"$model-$expert"/adapter_model.safetensors "$DRIVE_DIR/checkpoints/$model-$expert/adapter_model.safetensors"
   fi
 done
+python scripts/frozen.py "$model" --before-fit
 experts=("$model-tool" "$model-sql" "$model-qa")
 python -u scripts/collect.py "$model" "${experts[@]}"
 python -u scripts/moments.py "$model" "${experts[@]}"

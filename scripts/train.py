@@ -48,9 +48,11 @@ def prepare(tok, task, seed, count, limit):
     return examples
 
 
-def run(a):
-    name = a.name or f"{a.model}-{a.task}"
-    save = Path("tmp/models") / name
+def run(a, *, device="cuda"):
+    adapter_name = a.name or f"{a.model}-{a.task}"
+    if Path(adapter_name).name != adapter_name or adapter_name in {".", ".."}:
+        raise ValueError("Expected a single directory name for the trained adapter")
+    save = Path("tmp/models") / adapter_name
     if (save / "adapter_model.safetensors").exists() or (save / "adapter_config.json").exists():
         raise FileExistsError(f"Use a fresh directory or choose another --name for {save}")
     torch.manual_seed(a.seed)
@@ -62,8 +64,8 @@ def run(a):
     random.Random(a.seed + 1).shuffle(batches)
     model = AutoModelForCausalLM.from_pretrained(
         path,
-        dtype=torch.bfloat16,
-        device_map="cuda",
+        dtype=torch.bfloat16 if device == "cuda" else torch.float32,
+        device_map=device,
         attn_implementation="sdpa",
         local_files_only=True,
         use_safetensors=True,
@@ -75,12 +77,12 @@ def run(a):
     if a.all_linear:
         names += ["up_proj", "gate_proj", "down_proj"]
     mods = {}
-    for name, m in list(model.named_modules()):
-        if name.split(".")[-1] in names:
-            mods[name] = Adapt(m, a.rank)
-            model.set_submodule(name, mods[name])
+    for layer_name, m in list(model.named_modules()):
+        if layer_name.split(".")[-1] in names:
+            mods[layer_name] = Adapt(m, a.rank)
+            model.set_submodule(layer_name, mods[layer_name])
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.01, fused=True)
+    opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=0.01, fused=device == "cuda")
     print(
         "trainable",
         sum(p.numel() for p in params),
@@ -97,7 +99,7 @@ def run(a):
         opt.zero_grad(set_to_none=True)
         count = sum(len(y) for _, _, y in batch)
         chunk = max(1, min(a.batch, a.max_tokens // max(map(size, batch))))
-        total = torch.zeros((), device="cuda")
+        total = torch.zeros((), device=device)
         for j in range(0, len(batch), chunk):
             sub = batch[j : j + chunk]
             length = max(map(size, sub))
@@ -108,11 +110,11 @@ def run(a):
                 rows.extend([k] * len(y))
                 pos.extend(range(len(x) - 1, len(x) + len(y) - 1))
                 target += y
-            hidden = model.model(ids.cuda(), use_cache=False).last_hidden_state
-            z = hidden[torch.tensor(rows, device="cuda"), torch.tensor(pos, device="cuda")]
+            hidden = model.model(ids.to(device), use_cache=False).last_hidden_state
+            z = hidden[torch.tensor(rows, device=device), torch.tensor(pos, device=device)]
             loss = (
                 F.cross_entropy(
-                    model.lm_head(z).float(), torch.tensor(target, device="cuda"), reduction="sum"
+                    model.lm_head(z).float(), torch.tensor(target, device=device), reduction="sum"
                 )
                 / count
             )
@@ -127,7 +129,7 @@ def run(a):
                 step,
                 round(time.monotonic() - start, 2),
                 round(sum(losses[-10:]) / len(losses[-10:]), 4),
-                torch.cuda.max_memory_allocated(),
+                torch.cuda.max_memory_allocated() if device == "cuda" else 0,
                 flush=True,
             )
     save.mkdir(exist_ok=True, parents=True)
@@ -151,7 +153,7 @@ def run(a):
     )
     (save / "adapter_config.json").write_text(json.dumps(config, indent=2) + "\n")
     emit(
-        f"{a.model}/train/{name}.json",
+        f"{a.model}/train/{save.name}.json",
         dict(
             args=vars(a),
             loss=losses,
