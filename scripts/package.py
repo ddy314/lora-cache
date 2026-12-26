@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from scripts.frozen import MODELS, verify
+from src.records import publish
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "artifacts"
@@ -31,7 +32,7 @@ FORMATS = {
     "docs": (".md",),
     "evidence": (".parquet", ".gz"),
     "replications": (".parquet", ".gz"),
-    "examples": (".py", ".jsonl"),
+    "examples": (".py", ".jsonl", ".sh"),
     "reports": (".csv", ".json"),
     "scripts": (".py",),
     "src": (".py",),
@@ -321,6 +322,9 @@ def main():
             bundle(name, article())
         elif name == "one-kv-cache":
             bundle(name, project(), prefix=PROJECT + "/")
+            with zipfile.ZipFile(OUT / (name + ".zip")) as z:
+                # Match the release exactly, excluding the manifest itself.
+                publish(ROOT / "SHA256SUMS", z.read(PROJECT + "/SHA256SUMS"))
         elif name == "q05-peft":
             bundle(name, peft_example(), prefix="q05-peft/")
         elif name == "controls":

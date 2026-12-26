@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: One KV Cache for Many LoRA Experts
+message: Please cite the preprint if you use the method, implementation or measurements.
+type: software
+repository-code: https://github.com/ddy314/lora-cache
+version: 0.1.0
+authors:
+  - family-names: Dong
+    given-names: Daoyu
+    affiliation: University of Electronic Science and Technology of China
+keywords:
+  - LoRA
+  - KV cache
+  - language models
+  - multi-agent inference
+preferred-citation:
+  type: unpublished
+  title: One KV Cache for Many LoRA Experts
+  year: 2026
+  authors:
+    - family-names: Dong
+      given-names: Daoyu
+  notes: Research preprint
