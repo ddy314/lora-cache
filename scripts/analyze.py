@@ -11,7 +11,7 @@ import numpy as np
 from analysis.feedback import recovery
 from analysis.outcomes import conditional, paired_outcomes, sql_base, sql_budget, sql_execution
 from analysis.records import AUX, EVIDENCE, METHODS, MODELS, ROOT, TASKS, Study, aux
-from analysis.statistics import direction_profile, full, sensitivity
+from analysis.statistics import direction_profile, full, sensitivity, setup_costs
 from src.records import publish
 from src.spectral import audit, output_zero, parity_audit
 
@@ -127,6 +127,7 @@ def generate(root, dest):
     summary["reference_predictions"] = int(s("n", "native").sum())
     summary["direction_wins"] = sum(float(v[1]) < 0 for v in summary["primary"]["directions"].values())
     summary["mean_agreement_switches"] = int(s("same", "frame").sum() - s("same", "raw").sum())
+    summary["peft-setup"] = setup_costs(aux("q7", root))
     summary["peft-time"] = {}
     for metric in ["write", "first", "remaining", "total"]:
         summary["peft-time"][metric] = {}

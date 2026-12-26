@@ -598,3 +598,30 @@ def history_effect(model, task, root=EVIDENCE):
         for i, k in enumerate(("foreign", "local", "interaction")):
             out.setdefault(k, {})[name] = estimate(paired_values[:, i].mean(), boot[:, i])
     return out
+
+
+def setup_costs(records):
+    """One-time preparation vs. the measured time saved on a complete resident PEFT request."""
+    timing = records["peft-time"]
+    reader = timing["reader"]
+    fit = next(x for x in records["frames"] if x["name"] == reader)
+    packed = records["diagnostics"]["read_" + reader]["seconds"]
+    chat = records["chat-calibration"]["seconds"][reader]
+    calibration = packed + chat + fit["seconds"]
+    export = records["compiled"]["experts"][reader]["seconds"]
+    total = {
+        key: float(np.median([e[key]["total"] for e in timing["replicates"]]))
+        for key in ("replay", "compiled")
+    }
+    saved = (total["replay"] - total["compiled"]) / 1000
+    return dict(
+        reader=reader,
+        tokens=timing["n"],
+        packed_seconds=packed,
+        chat_seconds=chat,
+        fit_seconds=fit["seconds"],
+        calibration_seconds=calibration,
+        export_seconds=export,
+        seconds_saved_per_request=saved,
+        equivalent_requests=(calibration + export) / saved if saved > 0 else None,
+    )
