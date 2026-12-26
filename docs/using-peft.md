@@ -30,13 +30,35 @@ python -m pip install -q --no-deps --target .demo-libs \
 PYTHONPATH="$PWD/.demo-libs" bash examples/quickstart.sh
 ```
 
-To try a different document, use the printed directory as `RUN` while in the repository root.
+To try a different document, open a terminal in the repository root and set `RUN` to the printed directory above. In Colab put the commands in a new `%%bash` cell after `cd lora-cache` and `export PYTHONPATH="$PWD/.demo-libs"`.
 
 ```sh
 python examples/compiled_handoff.py --writer "$RUN/compiled/tool" \
     --reader "$RUN/compiled/qa" --document notes.txt \
     --question "When does the office close?" --verify
 ```
+
+## Compare two public 7B adapters on your own text
+
+From the repository root in the [model environment](reproduction.md#model-environment), use a bfloat16 GPU with about 24 GiB of memory. The following downloads roughly 14.5 GiB of pinned model files and runs the tool-to-reading handoff without any training.
+
+```sh
+python scripts/fetch.py q7 tool rag
+python -m examples.compare
+```
+
+A station notice changes a departure platform. The tool adapter processes the notice. After the handoff the reading adapter receives a question about the new platform. Replace both inputs to try another case.
+
+```sh
+python -m examples.compare --document notice.txt \
+    --question "When does the ticket office open?" --export tmp/station
+```
+
+Use a UTF-8 file with the document alone. The program supplies the question and chat template. Each of the four runs starts with an empty cache. `replay` reads everything again with the reader, `raw` keeps the writer's cache, `hooks` uses explicit value frames and `compiled` uses the same maps in standard PEFT weights. All three reuse paths check every stored key, value and memory address.
+
+The first two columns compare **the first prediction** with replay using KL in millinats and total variation in percent. Exact compares the entire greedy sequence through the first stop token or the output limit (16 tokens by default). Two methods can print the same answer with quite different first-token distributions.
+
+The three [short calibration examples](../examples/blocks.jsonl) and rank ceiling of 64 keep this small. Use `--blocks my-calibration.jsonl` to fit on your own text. The [full experiment](reproduction.md#training-and-calibration) uses two larger collections. The optional `--export` saves ordinary `writer` and `reader` weights under a new directory. Without it the compiled copies are temporary.
 
 ## Run an existing export
 

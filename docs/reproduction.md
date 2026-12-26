@@ -7,6 +7,7 @@ Choose a starting point according to the question you want to check.
 | Does the shared read give the same vector as translating every row? | NumPy | `make demo` |
 | Can I reconstruct the reported estimates, intervals and plots? | This repository, CPU | `make reproduce` |
 | Does a compiled adapter work in standard PEFT? | Public 0.5B backbone and two training sets | [PEFT guide](using-peft.md) |
+| Can I compare all four PEFT paths on my own document? | Two published 7B adapters, no training | [Run the comparison](using-peft.md#compare-two-public-7b-adapters-on-your-own-text) |
 | Do the original weights reproduce the generations? | Two parameter bundles, pinned models and task data | [Frozen evaluation](#frozen-evaluation) |
 | Does a fresh fit give similar results? | Pinned public assets, CUDA | [Training and calibration](#training-and-calibration) |
 

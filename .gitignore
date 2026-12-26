@@ -15,3 +15,12 @@ artifacts/*.zip
 .mypy_cache/
 
 /.demo-libs/
+
+# Keep exported adapters and local training checkpoints outside the release.
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors.index.json
+*.partial
