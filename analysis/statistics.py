@@ -16,6 +16,7 @@ from analysis.records import (
     aux,
     load_table,
     lookup_rows,
+    paired_histories,
     paired_roles,
     rewrite_rows,
 )
@@ -295,6 +296,7 @@ def full(root=EVIDENCE):
         geometry={m: geometry(m, root) for m in MODELS},
         timing={m: seconds(m, root) for m in AUX},
         followup={m: followup(m, root) for m in AUX},
+        history={m: {t: history_effect(m, t, root) for t in ("coqa", "bfcl")} for m in AUX},
         longer=longer(root),
         peft_docs=peft_documents(root),
         peft_budget=peft_documents(root, compact=True),
@@ -361,10 +363,18 @@ def rewriting(model, task, root=EVIDENCE):
             key: estimate(y[j, 0] - y[-1, 0], samples[:, j] - samples[:, -1])
             for j, key in enumerate(REWRITES[:-1])
         }
+        # The same directed fit, either applied repeatedly or read from
+        # the original writer. Use the same conversation resamples as above.
+        direct = {}
+        for suffix in ("8", "D"):
+            a = REWRITES.index("chain" + suffix)
+            b = REWRITES.index("archive" + suffix)
+            direct[suffix] = estimate(y[a, 0] - y[b, 0], samples[:, a] - samples[:, b])
         results[kind] = dict(
             n=len(items),
             kl=kl,
             minus_frames=change,
+            chain_minus_keep=direct,
             tv=dict(zip(REWRITES, y[:, 1].tolist(), strict=True)),
             flip=dict(zip(REWRITES, y[:, 2].tolist(), strict=True)),
         )
@@ -552,4 +562,39 @@ def budgeted_generation(model, root=EVIDENCE):
                     key: estimate(mean[i, j] - mean[a, j], draw[:, i, j] - draw[:, a, j])
                     for j, key in enumerate(keys[:2])
                 }
+    return out
+
+
+def decompose_history(values):
+    """Split live KL reduction into changes in the current rule and past trajectory."""
+    rr, fr, rf, ff = np.moveaxis(np.asarray(values), -1, 0)
+    return dict(
+        RR=rr,
+        FR=fr,
+        RF=rf,
+        FF=ff,
+        total=rr - ff,
+        read_on_raw=rr - fr,
+        read_on_frame=rf - ff,
+        history_with_raw=rr - rf,
+        history_with_frame=fr - ff,
+        read=((rr - fr) + (rf - ff)) / 2,
+        history=((rr - rf) + (fr - ff)) / 2,
+    )
+
+
+def history_effect(model, task, root=EVIDENCE):
+    ids, observed = zip(*paired_histories(model, task, root), strict=True)
+    values = np.asarray(observed)
+    assert values.shape == ((480 if task == "coqa" else 192), 2, 4)
+    assert len(set(ids)) == 96
+    draws = weights(np.random.default_rng(SEED), ids)
+    parts = decompose_history(values)
+    np.testing.assert_allclose(parts["total"], parts["read"] + parts["history"], atol=1e-12)
+    out = {}
+    for name, v in parts.items():
+        paired_values = np.column_stack((v, v[:, 0] - v[:, 1]))
+        boot = draws @ paired_values
+        for i, k in enumerate(("foreign", "local", "interaction")):
+            out.setdefault(k, {})[name] = estimate(paired_values[:, i].mean(), boot[:, i])
     return out

@@ -27,3 +27,14 @@ def test_pointwise_pairing_is_deterministic():
     assert np.array_equal(l, paired(d))
     assert l[1] < l[0] < l[2]
     np.testing.assert_allclose(paired(-d), -l[[0, 2, 1]])
+
+
+def test_read_and_history_are_complementary_interventions():
+    from analysis.statistics import decompose_history
+
+    # Rows exhibit a pure read effect, a pure history effect, then an interaction.
+    parts = decompose_history([[7, 4, 7, 4], [7, 7, 4, 4], [5, 8, 7, 3]])
+    np.testing.assert_array_equal(parts["total"], [3, 3, 2])
+    np.testing.assert_array_equal(parts["read"], [3, 0, 0.5])
+    np.testing.assert_array_equal(parts["history"], [0, 3, 1.5])
+    np.testing.assert_array_equal(parts["total"], parts["history"] + parts["read"])

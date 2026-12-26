@@ -25,6 +25,7 @@ from analysis.records import (
     aux,
     load_table,
     lookup_rows,
+    paired_histories,
     paired_roles,
     read,
     rewrite_rows,
@@ -515,6 +516,8 @@ def verify(root=EVIDENCE):
             index(m, "ceiling", root)
             redone(m, root)
             check_feedback(m, root)
+            for task, count in (("coqa", 480), ("bfcl", 192)):
+                assert len(list(paired_histories(m, task, root))) == count
     for name in ["long-sql", "long-sql2", "long-base"]:
         index("q7", name, root)
     assert list(x["id"] for x in lookup_rows("q05", root)) == list(

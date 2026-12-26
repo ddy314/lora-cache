@@ -188,3 +188,40 @@ def rewrite_rows(model, task, root=EVIDENCE):
                         metrics=metrics,
                         drift=c["drift"],
                     )
+
+
+def paired_histories(model, task, root=EVIDENCE):
+    """Both trajectories for each eligible dialogue turn, with original scores verified."""
+    data = aux(model, root)
+    group = data["history"][task]
+    meta = group["meta"]
+    tags = ("audited-dialogue", "audited-alternate")
+    fields = ("RR", "FR", "RF", "FF")
+    assert meta["fields"] == list(fields) and meta["diagonals_checked"]
+    assert meta["groups"] == len(group["batches"]) and meta["count"] == 96
+    cases = {}
+    for name in tags:
+        original = data[name][task]
+        assert meta["roles"] == original["meta"]["roles"]
+        assert meta["turns"] == original["meta"]["turns"]
+        for prev, batch in zip(original["batches"], group["batches"], strict=True):
+            changed = batch[name]
+            assert prev["owner"] == changed["owner"] and prev["roles"] == batch["roles"]
+            for old, new in zip(prev["rows"], changed["rows"], strict=True):
+                assert (old["uid"], old["sha"]) == (new["uid"], new["sha"])
+                assert len(new["turns"]) == meta["turns"]
+                for ref, z in zip(old["turns"], new["turns"], strict=True):
+                    assert set(z) == set(fields)
+                    values = np.asarray([z[f] for f in fields])
+                    assert values.shape == (4, 3) and np.isfinite(values).all()
+                    assert values.min() >= -1e-6 and values[:, 1:].max() <= 1.000001
+                    diag = [ref["metrics"][k] for k in ("raw", "frame")]
+                    np.testing.assert_allclose(values[[0, 3]], diag, atol=3e-6, rtol=1e-5)
+                    if ref["step"] == 1:
+                        assert z["RR"] == z["RF"] and z["FR"] == z["FF"]
+                    key = (name, old["uid"], ref["step"])
+                    assert key not in cases
+                    cases[key] = values[:, 0]
+    assert len(cases) == 192 * meta["turns"]
+    for pair in paired_roles(model, task, root):
+        yield pair[0]["uid"], np.stack([cases[(r["kind"], r["uid"], r["step"])] for r in pair])

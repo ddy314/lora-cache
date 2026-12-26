@@ -202,6 +202,13 @@ def pack(model, source, target, primary_only=False, *, seed_study=None):
                     batches_out = [read(f) for f in files]
                     assert sum(len(z["rows"]) for z in batches_out) == info["count"] == 96
                     meta["rewrite"][tag][task] = dict(meta=info, batches=batches_out)
+            meta["history"] = {}
+            for task in ("coqa", "bfcl"):
+                folder_in = path / "history" / task
+                info = read(folder_in / "manifest.json")
+                parts = [read(q) for q in sorted(folder_in.glob("[0-9]*.json"))]
+                assert len(parts) == info["groups"]
+                meta["history"][task] = dict(meta=info, batches=parts)
             for key in ("lookup", "feedback"):
                 meta[key] = batches(path / key)
             meta["time"] = {p.stem: read(p) for p in sorted((path / "time").glob("*.json"))}
