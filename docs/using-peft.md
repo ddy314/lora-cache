@@ -6,7 +6,41 @@ The examples use a single active request. The model runs in evaluation mode on o
 
 ## Run the small example
 
-The [standalone PEFT example](../examples/compiled_handoff.py) needs two exported adapters, the matching base and the ordinary model libraries. If using the separate `q05-peft.zip` bundle, run these commands inside its extracted folder. It includes the exported tool, reading and SQL adapters. Fetching the base requires internet access and `curl`.
+Start with the [model environment](reproduction.md#model-environment) and a source checkout. Use `bash examples/quickstart.sh` for a CUDA GPU with bfloat16, or `bash examples/quickstart.sh cpu` for the smallest run. The [script](../examples/quickstart.sh) fetches Qwen2.5 0.5B Instruct, SQuAD and the single-turn portion of Hermes. The download is about 1 GiB. Every run creates a separate directory under `tmp`. The script prints the path at the end.
+
+First the script trains a tool expert and a reading expert. It fits a frame for each against the original backbone on [three short examples](../examples/blocks.jsonl). Then it demonstrates two ways of sharing a cache.
+
+1. Load the reading expert after the prompt is already in memory. Switch to it, generate an answer, and switch back to the initial expert. Check that every earlier key and value stayed in place.
+2. Reload both experts as compiled PEFT adapters. Hand over a notice before the user asks a question about it. Verify the occupied prefix again after generation.
+
+This is a short functional test. It uses 16 training steps of four examples per expert on GPU and two single-example steps on CPU. Use the [full training and calibration procedure](reproduction.md#training-and-calibration) to repeat the paper's measurements.
+
+## Try it in Colab
+
+Paste the following into one code cell of a fresh [Colab notebook](https://colab.research.google.com/). Choose an L4 or another bfloat16 GPU. The example uses the runtime's PyTorch installation and a local copy of the model libraries. It does not mount Drive.
+
+```bash
+%%bash
+set -euo pipefail
+git clone --depth 1 https://github.com/ddy314/lora-cache.git
+cd lora-cache
+python -m pip install -q --no-deps --target .demo-libs \
+    transformers==4.57.6 tokenizers==0.22.2 huggingface-hub==0.36.2 \
+    peft==0.18.1 accelerate==1.14.0 safetensors==0.8.0
+PYTHONPATH="$PWD/.demo-libs" bash examples/quickstart.sh
+```
+
+To try a different document, use the printed directory as `RUN` while in the repository root.
+
+```sh
+python examples/compiled_handoff.py --writer "$RUN/compiled/tool" \
+    --reader "$RUN/compiled/qa" --document notes.txt \
+    --question "When does the office close?" --verify
+```
+
+## Run an existing export
+
+The [standalone PEFT example](../examples/compiled_handoff.py) needs two exported adapters, the matching base and the ordinary model libraries. If you have the separate `q05-peft.zip` bundle from a full fit, run these commands inside its extracted folder. It includes the exported tool, reading and SQL adapters. Fetching the base requires internet access and `curl`.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -25,7 +59,7 @@ The checkpoint contains a PEFT bias on each added output factor. PEFT can warn t
 
 ## Fit one new expert
 
-From a source checkout, install the [model environment](reproduction.md#model-environment). For an example with local source adapters unpack `q05-demo.zip` in the project root, then fetch `q05`. You can also use your own matching model and adapters.
+From a source checkout, install the [model environment](reproduction.md#model-environment). Use your own matching model and adapters, the `tmp/models` folders inside a quickstart run, or the models from the full training procedure. The commands below assume the original project layout.
 
 Prepare one JSON object per line with string fields `prefix` and `suffix`. The boundary should be where another expert might take over. Both sides need at least one token. Include any chat delimiters you would normally pass to the model. No answer labels are required. The three short [example records](../examples/blocks.jsonl) are for checking the interface. Use representative material to learn a useful map.
 

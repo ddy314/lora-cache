@@ -13,3 +13,5 @@ artifacts/*.zip
 /build/
 /dist/
 .mypy_cache/
+
+/.demo-libs/

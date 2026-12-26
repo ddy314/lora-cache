@@ -179,4 +179,7 @@ if __name__ == "__main__":
     p.add_argument("--lr", type=float, default=2e-4)
     p.add_argument("--all-linear", action="store_true")
     p.add_argument("--checkpoint", action="store_true")
-    run(p.parse_args())
+    p.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
+    args = p.parse_args()
+    device = vars(args).pop("device")
+    run(args, device=device)
