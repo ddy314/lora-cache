@@ -11,7 +11,7 @@ class Session:
     """A single request with a StaticCache. The context owns the model exclusively.
 
     Load the first adapter into a PEFT causal LM before entering. Additional
-    adapters targeting the same modules may be loaded between calls. There
+    LoRAs may be loaded between calls. Admit each one after loading it. There
     is no concurrent model use, padding or beam search in this small example.
     """
 
@@ -39,6 +39,7 @@ class Session:
         self.length = 0
         self.frames = {None: None}
         self.hooks = []
+        self.projections = ()
         self.frame = None
         self.broken = False
 
@@ -57,8 +58,16 @@ class Session:
             self.d,
         ):
             raise ValueError("Dimensions do not match the current model")
-        if not (torch.isfinite(frame.inv).all() and torch.isfinite(frame.bias).all()):
+        if frame.inv.shape != frame.mat.shape or not all(
+            torch.isfinite(t).all() for t in (frame.mat, frame.inv, frame.bias)
+        ):
             raise ValueError("Invalid affine coordinates")
+        if self.hooks:
+            # PEFT may wrap a previously bare projection when loading a LoRA
+            # with different targets. Hooks must surround the complete update.
+            self._bind()
+            for p in self.model.parameters():
+                self.original_grad.setdefault(id(p), p.requires_grad)
         self.frames[name] = frame.to(self.device)
 
     def _writer(self, i):
@@ -84,6 +93,25 @@ class Session:
 
         return transform
 
+    def _bind(self):
+        projections = tuple((layer.self_attn.v_proj, layer.self_attn.o_proj) for layer in self.layers)
+        if projections == self.projections:
+            return
+        installed = []
+        try:
+            for i, (value, output) in enumerate(projections):
+                installed.append(value.register_forward_hook(self._writer(i)))
+                installed.append(output.register_forward_pre_hook(self._reader(i)))
+        except BaseException:
+            for hook in installed:
+                hook.remove()
+            self.broken = True
+            raise
+        for hook in self.hooks:
+            hook.remove()
+        self.hooks = installed
+        self.projections = projections
+
     def __enter__(self):
         if self.hooks or getattr(self.model, "_value_frames_active", False):
             raise RuntimeError("Another session owns this model")
@@ -91,10 +119,7 @@ class Session:
         self.original_grad = {id(p): p.requires_grad for p in self.model.parameters()}
         self.model._value_frames_active = True
         try:
-            for i, layer in enumerate(self.layers):
-                m = layer.self_attn
-                self.hooks.append(m.v_proj.register_forward_hook(self._writer(i)))
-                self.hooks.append(m.o_proj.register_forward_pre_hook(self._reader(i)))
+            self._bind()
         except BaseException:
             self.__exit__(None, None, None)
             raise
@@ -104,6 +129,7 @@ class Session:
         for hook in self.hooks:
             hook.remove()
         self.hooks.clear()
+        self.projections = ()
         self.frame = None
         del self.model._value_frames_active
         self.model.set_adapter(self.previous)

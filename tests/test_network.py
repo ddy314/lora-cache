@@ -203,3 +203,40 @@ def test_peft_static_handoff(family):
     assert original == [p.requires_grad for p in model.parameters()]
     with torch.no_grad():
         assert torch.equal(fresh, model(ids, use_cache=True).logits[:, -1])
+
+
+@pytest.mark.parametrize("family", ["llama", "qwen3"])
+@pytest.mark.parametrize("targets", [["v_proj"], ["o_proj"], ["v_proj", "o_proj"]])
+def test_late_projection_wrappers(family, targets):
+    """An arriving adapter can wrap a projection that was a bare Linear at prefill."""
+
+    def config(names):
+        return peft.LoraConfig(
+            r=2,
+            lora_alpha=4,
+            target_modules=names,
+            init_lora_weights=False,
+            task_type="CAUSAL_LM",
+        )
+
+    model = peft.get_peft_model(tiny(family), config(["q_proj"]), adapter_name="writer").eval()
+    writer, reader = coordinates(), coordinates()
+    ids = torch.randint(1, 80, (1, 17))
+    with Session(model, 32) as late:
+        late.admit("writer", writer)
+        late.append(ids[:, :10], "writer")
+        old = [(l.values.data_ptr(), l.values[:, :, :10].clone()) for l in late.cache.layers]
+        model.add_adapter("reader", config(targets))
+        model.eval()
+        late.admit("reader", reader)
+        late_logits = late.append(ids[:, 10:], "reader")
+        for (p, v), layer in zip(old, late.cache.layers, strict=True):
+            assert p == layer.values.data_ptr() and torch.equal(v, layer.values[:, :, :10])
+    with Session(model, 32) as ready:
+        ready.admit("writer", writer)
+        ready.admit("reader", reader)
+        ready.append(ids[:, :10], "writer")
+        ready_logits = ready.append(ids[:, 10:], "reader")
+    torch.testing.assert_close(late_logits, ready_logits, rtol=0, atol=0)
+    for a, b in zip(late.cache.layers, ready.cache.layers, strict=True):
+        assert torch.equal(a.keys, b.keys) and torch.equal(a.values, b.values)
