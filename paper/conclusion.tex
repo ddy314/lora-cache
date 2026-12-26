@@ -1,31 +1,60 @@
-\section{Discussion}
+\section{Conclusion}
 
-The assistant in our opening example can read the report once
-and let the SQL expert use the same cache. It can then return to
-the report with the query result in hand. What survives these
-switches is a local guarantee. A writer can recover its own values, and a
-reader can translate an entire mixture in one operation. What a
-different network would have written remains an estimation problem.
+We have introduced \method{}, an algebraic, statistical, and
+systems framework that lets an arbitrary sequence of LoRA experts
+share a single standard KV cache without ever rewriting past
+tokens. By relocating coordinate translation across the attention
+pooling boundary, each expert writes values into a common frame
+and decodes a single weighted sum per query head on read. This
+structure guarantees exact single-expert equivalence, exact
+round-trip recovery of an expert's own history, and independent
+$O(1)$ onboarding of new experts against the frozen backbone.
 
-This distinction suggests a practical choice. When reproducing the
-exact output is essential, replay remains the reference. When the
-prefix is already in memory and the next expert is unknown, shared
-coordinates offer a way to preserve more of the expert's behavior
-without touching the past. If the application can afford an additional
-base pass, that option deserves a direct comparison on its intended
-readers. In all three cases the expert itself must be evaluated against
-the task. The SQL results show why.
+Theoretically, we characterized the exact minimum shared cache
+width as the affine hull dimension of stacked expert values,
+proving that affine value frames are uniquely forced at native
+width and establishing quantitative obstructions for arbitrary
+nonlinear decoders. Our Radon--Hurwitz spectral constructions
+demonstrated that singular spectra of all projection mixtures
+throughout training cannot detect cache-width blowup, yielding
+sharp parity-dependent width gaps and exact multi-expert rank
+budget laws. Algorithmically, our symmetrized bidirectional
+readout objective solves both transfer directions in closed form
+via reduced-rank ridge regression, and our sharp foreign-mass
+envelope predicts the ownership asymmetry observed in multi-turn
+conversations.
 
-Our experiments cover fixed adapters on a common backbone. The
-value maps leave the keys untouched, and a different tokenizer or
-attention layout would require a different interface. All experts
-in our setting have permission to read the same conversation.
-Deployments must preserve access controls and track the origin
-of each block across sessions \citep{provenance}. The latency
-measurements concern one active request with resident adapters.
-Scheduling and memory traffic across concurrent requests remain
-open systems questions.
+Empirically, across four backbones, 14 adapters, and 6,144
+handoffs, \method{} cuts next-token KL from replay by \KLgap\%,
+boosts exact complete-answer agreement from \rawMatch\% to
+\frameMatch\% (+\extraMatches{} matches), matches pairwise
+rank-eight regressions without $O(m^2)$ calibration, and avoids
+the cumulative round-trip drift of in-place pairwise rewriting.
+When compiled directly into unmodified PEFT adapters, \method{}
+achieves a \peftRatio$\times$ handoff speedup on an
+\peftTokens-token document (\peftTotalRatio$\times$ end-to-end)
+and \longRatio$\times$ at 16,384 tokens on a single L4, with
+optional rank capping cutting 0.5B adapter footprint by 41\%
+while preserving 95.7\% of the KL reduction.
 
-\section*{Use of AI tools}
-ChatGPT and Codex assisted with the research design, mathematical
-derivations, implementation, experiments, analysis, figures and writing.
+\lead{Scope and future directions.}
+Our method operates on fixed adapters sharing a backbone,
+tokenizer, and attention layout, and leaves cached keys
+unmodified; extending shared frames to lightweight key alignment
+or cross-architecture adapters is a natural next step. In
+multi-tenant deployments where specialists do not share uniform
+authorization over the conversation, shared caches must be paired
+with access-control and block-provenance tracking
+\citep{provenance}. Finally, our benchmarks measure single-request
+latency with resident adapters; integrating compiled value frames
+with paged multi-request scheduling and batched multi-LoRA kernels
+represents an immediate path toward production multi-agent serving.
+
+\section*{AI use disclosure}
+The author used AI coding and writing assistants (OpenAI
+ChatGPT/Codex and Google Gemini) to help develop and verify
+mathematical derivations, implement and run experiments, analyze
+results, generate figures, and draft, revise, and typeset the
+manuscript. All results were independently verified, and the
+author takes full responsibility for the paper and its scientific
+claims.

@@ -1,144 +1,171 @@
-\section{What fits in one attention read?}
+\section{Fundamental Limits of Shared Attention Readouts}
 \label{sec:width}
 
-There are two reasons to ask about width. First, why restrict the
-translation to an affine map when a nonlinear decoder might be more
-expressive? Second, why should an approximation be necessary at all
-when each expert has a low-rank update?
+Before designing a calibration procedure, we establish the exact
+geometric and spectral limits of sharing one KV cache across
+experts. Two fundamental questions arise: first, whether a
+nonlinear post-attention decoder could overcome the dimensionality
+bottleneck of affine maps; and second, why low-rank LoRA updates
+can still lose information at the native head width.
 
-\lead{The interface.}
-Let $x$ denote a possible history row, including any context and producer
-information available at write time. Reader $j$ wants a vector $f_j(x)$.
-For example, $f_j(x)$ may be the value the reader would have produced
-on replay. For now, hold attention weights fixed to separate value
-compatibility from key drift. An encoder stores one vector $e(x)\in\R^D$.
-Reader $j$ gets one weighted sum and applies an arbitrary decoder $g_j$.
-Exactness means
+\lead{The pooled readout interface.}
+Let $x\in\mathcal X$ represent a history entry, including any
+context and writer identity available at write time, and let
+$f_j(x)\in\R^d$ denote the target value desired by reader
+$j\in\{1,\dots,s\}$ (for example, its replay value). To isolate
+value compatibility from key drift, hold attention weights fixed.
+An encoder stores one shared vector $e(x)\in\R^D$, and reader $j$
+applies an arbitrary (possibly nonlinear) decoder $g_j$ to the
+weighted sum returned by attention. Exact recovery requires
 \begin{equation}
  g_j\!\left(\sum_i p_i e(x_i)\right)
           =\sum_i p_i f_j(x_i)
  \label{eq:interface}
 \end{equation}
-for every finite list and every probability vector $p$. This is a
-worst-case interface guarantee. Real queries can use a smaller set of
-weights. Appendix~\ref{app:exact} gives a result for dot-product keys. For
-continuous encoders on an open input set even one fixed attention
-pattern can suffice (Appendix~\ref{app:finite}).
+for every finite history and every probability vector $p$.
+Appendix~\ref{app:exact} extends this analysis to dot-product
+keys and shows that, for continuous encoders on an open input
+domain, even a single fixed attention pattern induces the same
+width obstruction via a Borsuk--Ulam argument
+(Appendix~\ref{app:finite}).
 
-\begin{theorem}[Minimum shared width]
+\begin{theorem}[Minimum shared width and necessity of affine decoding]
 \label{thm:width}
 Stack the requested values as $F(x)=(f_1(x),\ldots,f_s(x))$.
-The smallest $D$ satisfying \eqref{eq:interface} is
+The smallest cache width $D$ satisfying \eqref{eq:interface} is
 \[
               \dim\aff\{F(x):x\in\mathcal X\}.
 \]
-Every exact decoder is affine on the convex hull of the stored rows.
+Moreover, every exact decoder $g_j$ is necessarily affine on the
+convex hull of the stored codes.
 \end{theorem}
 
 \begin{proof}
-Two convex combinations with the same code must give the same
-combination of $F$. Split any affine dependence among the codes into
-its positive and negative parts and normalize. This gives two such
-combinations, so the dependence holds among the requested rows as
-well. The map $e(x)\mapsto F(x)$ therefore extends affinely, and
-\eqref{eq:interface} fixes the decoder on the whole convex hull.
-Conversely, coordinates of $F$ in its affine hull suffice.
+Any two convex combinations yielding the same pooled code must
+produce the same convex combination of $F$. Splitting an arbitrary
+affine dependence among stored codes into positive and negative
+parts and normalizing produces two such convex combinations, so
+the identical affine dependence must hold among the target rows
+$F(x)$. Consequently $e(x)\mapsto F(x)$ extends uniquely to an
+affine map, and \eqref{eq:interface} forces $g_j$ to coincide
+with that affine map across the entire convex hull. Conversely,
+storing affine coordinates of $F(x)$ in $\aff F(\mathcal X)$
+attains the bound.
 \end{proof}
 
-The converse is a representation statement. Computing the complete
-tuple $F$ at write time could itself require replay. The lower bound
-allows even that information. For a finite table of $n$ rows, let $F_c$
-be its column-centered matrix. If the worst Euclidean error of any reader
-on any mixture is $\eps$, then
+Crucially, the lower bound grants the encoder oracle access to
+the complete tuple $F(x)$ at write time, so no causal writer can
+beat it. Even under approximation with arbitrary nonlinear
+decoders, a quantitative singular-value obstruction persists: for
+any finite table of $n$ rows with column-centered target matrix
+$F_c$, achieving worst-case Euclidean error $\eps$ across readers
+and mixtures requires
 \begin{equation}
-       \eps\ \ge\ {\sigma_{D+1}(F_c)}/{\sqrt{ns}} .
+       \eps\ \ge\ {\sigma_{D+1}(F_c)}/{\sqrt{ns}}
  \label{eq:lower}
 \end{equation}
-Thus an approximate nonlinear decoder also faces an obstruction
-(Appendix~\ref{app:exact}).
+(proved together with a tight Jung-ball characterization of
+ambiguous reads in Appendix~\ref{app:exact}).
 
-\lead{Why frames.}
-Suppose $x=(a,v)$ and the target for reader $j$ is $S_{aj}(v)$,
-with $S_{aa}(v)=v$ and a full-dimensional set of native values for
-each $a$. At $D=d$, Theorem~\ref{thm:width} forces each decoder to
-be an invertible affine map, because its range contains its own native
-values. Writing it as $T_a$ forces the encoder of $(a,v)$ to be
-$T_a^{-1}(v)$. Consequently \eqref{eq:read} describes \emph{all}
-exact width-$d$ solutions of this transfer problem, up to a common
-affine change of coordinates.
+\lead{Uniqueness of value frames at native width.}
+Specialize to $x=(a,v)$ with target $S_{aj}(v)$ for reader $j$,
+self-consistency $S_{aa}(v)=v$, and a full-dimensional set of
+native values for every expert $a$. At native width $D=d$,
+Theorem~\ref{thm:width} forces every exact decoder to be an
+invertible affine map $T_a$ (since its image contains all native
+values of $a$), which in turn forces the encoder of $(a,v)$ to be
+$T_a^{-1}(v)$. Hence \eqref{eq:read} characterizes \emph{all}
+exact native-width solutions of the multi-expert value-transfer
+problem up to a global affine change of basis.
 
-\subsection{Why the LoRA spectrum does not decide width}
+\subsection{Spectral blindness and maximal width gaps in LoRA banks}
 
-Take a common row input $x$ with full affine span. Let the desired
-projections be $xW$ and $x(W+\Delta_i)$ for $m$ adapters. The width is
-the rank of $[W\ \Delta_1\ \cdots\ \Delta_m]$. If $W$ has $d$ independent
-columns and each update has rank $r$, this rank lies between $d$ and
-$d+mr$. What matters is the joint span left after the base directions
-are removed.
+Consider a common input $x$ with full affine span and adapted
+value projections $xW$ (base) and $x(W+\Delta_i)$ for $m$
+rank-$r$ LoRA experts. By Theorem~\ref{thm:width}, the minimum
+shared width equals $\rank[W\ \Delta_1\ \cdots\ \Delta_m]$. When
+$W$ has $d$ linearly independent columns, this width ranges from
+$d$ (zero overhead) to $d+mr$ (complete loss of sharing),
+governed entirely by how the updates align outside the base column
+space. One might expect the singular spectra of the adapted
+projections, or of their linear combinations, to diagnose which
+regime an adapter bank inhabits. The next theorem proves that
+mixture spectra are completely blind to this distinction, even
+throughout training.
 
-\begin{theorem}[Identical spectra, maximal width gap]
+\begin{theorem}[Spectral blindness with maximal width gap]
 \label{thm:spectra}
-For $m\ge 3$ and $d\ge r=2^{m-1}$, two banks of $m$ rank-$r$ updates
-to the same $W$ can have the following properties simultaneously.
-For \emph{all} real coefficients $a,c_1,\ldots,c_m$ the two matrices
-\[
-                aW+\sum_{i=1}^m c_i\Delta_i
-\]
-have the same right Gram matrix, hence the same singular values.
-The minimum shared widths including the base are $d$ and $d+mr$.
-The spectral identity can hold at every step of simultaneous gradient
-descent from a zero factor.
+For any $m\ge 3$ and $d\ge r=2^{m-1}$, there exist two banks of
+$m$ rank-$r$ updates to the same base matrix $W$ such that:
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item For \emph{all} real coefficients $a,c_1,\ldots,c_m$, the
+  linearly combined projections $aW+\sum_{i=1}^m c_i\Delta_i$
+  share the exact same right Gram matrix, and hence identical
+  singular values, in both banks.
+\item Including the base, their minimum shared cache widths are
+  $d$ and $d+mr$, respectively.
+\item This spectral identity persists at \emph{every} step of
+  simultaneous gradient descent from a zero factor.
+\end{enumerate}
 \end{theorem}
 
 \begin{proof}[Construction]
-Let $W,E_1,\dots,E_m$ be consecutive column blocks of the identity
-of widths $d,r,\dots,r$. Let $V$ select the first $r$ columns of $I_d$.
-Take skew orthogonal $Q_i$ with
-$Q_i^\top Q_j+Q_j^\top Q_i=0$ for $i\ne j$. For any $\gamma>0$, set
+Take $W,E_1,\dots,E_m$ to be consecutive orthogonal column blocks
+of the identity of widths $d,r,\dots,r$, and let $V$ select the
+first $r$ columns of $I_d$. Choose skew-orthogonal matrices $Q_i$
+obeying the anticommutation design
+$Q_i^\top Q_j+Q_j^\top Q_i=0$ for $i\ne j$. For any $\gamma>0$,
+set
 \begin{align*}
   \Delta_i^{\rm in}&=\gamma W V Q_i V^\top,\\
   \Delta_i^{\rm out}&=\gamma E_i V^\top .
 \end{align*}
-In the first bank all cross terms cancel by skew symmetry. In the
-second they vanish by orthogonality. Both Gram matrices are
-$a^2 I_d+\gamma^2\|c\|_2^2 VV^\top$.
-The first bank stays entirely within the base column space. The second
-adds $r$ independent directions per expert. Theorem~\ref{thm:width}
-gives the widths. Appendix~\ref{app:spectra} constructs the $Q_i$ and
-proves the training statement.
+In the in-span bank, all cross terms cancel by skew-symmetry and
+anticommutation; in the out-of-span bank, they vanish by block
+orthogonality. Both yield the identical right Gram matrix
+$a^2 I_d+\gamma^2\|c\|_2^2 VV^\top$. Yet $\Delta_i^{\rm in}$ lies
+entirely in the column space of $W$ (width $d$), whereas
+$\Delta_i^{\rm out}$ adds $r$ mutually orthogonal directions per
+expert (width $d+mr$). Theorem~\ref{thm:width} yields the exact
+widths. Appendix~\ref{app:spectra} gives the explicit
+Radon--Hurwitz construction of $\{Q_i\}$ and proves the
+gradient-descent invariance.
 \end{proof}
 
-The first bank admits exact frames with
-$M_i=I+\gamma VQ_iV^\top$. In the other bank a reader needs
-information the base projection discarded. For $m=4$, $r=8$, $d=64$,
-the two widths are 64 and 96. Even a complete spectral description
-of every mixture of the adapted projections misses this distinction.
-With the same input factor and a zero output factor in every adapter,
-a variant of this example gives identical updates at the first step
-and widths 64 and 96 at \emph{every} step thereafter.
+In the in-span bank, exact value frames exist at native width via
+$M_i=I+\gamma VQ_iV^\top$; in the out-of-span bank, readers rely
+on directions discarded by the base projection. At $m=4$, $r=8$,
+and $d=64$, the two banks require widths 64 and 96 despite
+identical singular spectra across every mixture of their
+projections. Under standard LoRA initialization (shared nonzero
+input factor, zero output factor), a variant in
+Appendix~\ref{app:spectra} yields identical first-step updates and
+widths 64 versus 96 at \emph{every} subsequent step.
 
-How large can the ambiguity be for arbitrary adapter ranks?
-Let $R$ be their sum. For $d\ge R$, the largest possible width gap
-under equality of all mixture spectra is $R$ if all ranks are even
-and $R-1$ otherwise, assuming at least $d+R$ input dimensions.
-Appendix~\ref{app:parity} proves sharpness by a determinant argument
-and a construction in which all odd ranks can share a single
-extra coordinate.
+For general unequal adapter ranks $r_1,\dots,r_m$ with sum
+$R\le d$ and at least $d+R$ input coordinates,
+Theorem~\ref{thm:parity} in Appendix~\ref{app:parity} pins down
+the sharp parity-dependent maximum width gap under identical
+mixture spectra: exactly $R$ when all ranks are even, and $R-1$
+whenever any rank is odd, proved via a determinant degree
+obstruction and a tight matching construction.
 
-\lead{Measuring the missing directions.}
-On a table of real activations, let $X$ contain the centered base values
-and $Y$ the concatenated, centered expert values, one row per token.
-Assume $\rank X=d$. Give each reader an affine decoder and require
-exact recovery of the base. At width $d+b$ the least squared
-error on these rows, summed over all experts, is
+\lead{Empirical diagnostic for missing value directions.}
+On a table of real activations, let $X$ store centered base
+values and $Y$ store concatenated centered expert values across
+tokens, with $\rank X=d$. Requiring exact affine base recovery at
+width $d+b$, the minimum total squared reconstruction error across
+experts is
 \begin{equation}
        \sum_{i>b}\sigma_i^2\big((I-\Pi_X)Y\big),
        \label{eq:table}
 \end{equation}
-where $\Pi_X$ projects onto the columns of $X$. Indeed, a centered
-code must contain these columns in its span. The best $b$ remaining
-directions are the leading left singular vectors of the residual.
-This calculation gives the encoder access to every expert's replay
-and fits the same rows it evaluates. We use it to measure the
-limits of representing individual values. The next section considers
-the smaller set of combinations that queries actually read.
+where $\Pi_X$ projects onto the column space of $X$. Because
+every centered code must span $\operatorname{col}(X)$, the
+optimal $b$ extra coordinates are precisely the leading left
+singular vectors of the orthogonal residual $(I-\Pi_X)Y$. Even
+with full oracle access to all expert replays, this diagnostic
+exposes substantial per-token residual energy in deeper layers
+(Section~\ref{sec:experiments}), motivating us to fit frames to
+the much lower-dimensional set of pooled attention readouts that
+queries actually consume.

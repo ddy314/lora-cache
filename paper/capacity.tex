@@ -1,4 +1,4 @@
-\subsection{The rank of a transfer and the cost of sharing}
+\subsection{Exact multi-expert rank budgets for shared coordinates}
 \label{app:capacity}
 
 Width counts coordinates in the cache. Rank here counts directions
@@ -62,12 +62,14 @@ eigenvalues form a direct sum. Their dimensions cannot sum to
 more than $h$.
 \end{proof}
 
-For two experts, $h$ equals the rank of the relative change. The
-condition becomes $k_1+k_2\ge h$ and is necessary for each pair
-individually. This also follows from reflection length in the
-general linear group \citep{huang2017}. In contrast, take three
-distinct scales on sixteen coordinates. Each pair separately
-admits two rank-eight frames. The three together need a uniform
-budget of eleven. The theorem allows a change of shared basis and
-has no norm bound. In our deployed fit the base frame is fixed
-and the inverse is safeguarded. Both are additional constraints.
+For two experts, $h$ equals the rank of the relative transfer;
+condition~\eqref{eq:share} reduces to $k_1+k_2\ge h$, matching
+reflection length in the general linear group \citep{huang2017}.
+For three or more experts, however, pairwise compatibility is
+strictly weaker than joint sharing: taking three distinct scales
+on sixteen coordinates allows every pair individually to use
+rank-eight frames, yet sharing one coordinate system across all
+three requires a uniform rank budget of eleven. Theorem~\ref{thm:capacity}
+allows an arbitrary shared basis without norm constraints; our
+deployed calibration additionally anchors the base frame at
+identity and enforces the inverse safeguard $\|D\|_{\op}\le\rho$.

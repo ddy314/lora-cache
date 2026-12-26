@@ -1,7 +1,7 @@
-\section{Models, data and evaluation}
+\section{Experimental Protocol, Models, and Datasets}
 \label{app:protocol}
 
-\subsection{Four banks of ordinary adapters}
+\subsection{Backbones and adapter banks}
 \label{app:models}
 
 \begin{table*}[t]
@@ -245,7 +245,7 @@ These controls have access to paired data for the actual transfer
 and can scan the history. They evaluate the cost in fidelity of
 factorizing transfers through the common base.
 
-\subsection{Changing the initial writer}
+\subsection{Multi-turn ownership interventions}
 \label{app:dialogue}
 
 We use 96 validation conversations from CoQA \citep{coqa} and
@@ -379,7 +379,7 @@ changing the read has a different effect on each history.
 They describe interventions on a fixed transcript. Storing both
 views is required only for this experiment.
 
-\subsection{A longer generation budget for SQL}
+\subsection{Extended SQL generation budget and specialist comparison}
 
 We rerun the same 512 Spider queries on the 7B model with a
 256-token limit. We grade each output twice, once after cutting

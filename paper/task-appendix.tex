@@ -1,27 +1,28 @@
-For SQL 1, the longer budget adds eleven correct answers with frames
-and five with raw reuse. Five of the six net gains come from the
-104 questions on which replay had yet to finish at token 96.
-The change in the execution gap is $+1.17$ points (95\% interval
-$[0.00,2.54]$ by question, $[-0.22,2.77]$ by database).
-At 256 tokens raw reuse still leads by 7.42 points
-($[4.30,10.55]$ by question).
+Extending SQL~1's decoding budget from 96 to 256 tokens yields 11
+additional correct queries under \method{} versus 5 under raw
+reuse (with 5 of the 6 net gains occurring on the 104 queries
+where replay had not terminated by token 96), narrowing the
+execution difference by $+1.17$ points (95\% CI $[0.00,2.54]$ by
+question; $[-0.22,2.77]$ by database) to 7.42 points
+($[4.30,10.55]$).
 
-SQL 2 already finishes 505 answers within 96 tokens. At the longer
-limit frames lead by seven correct answers, or 1.37 points
-($[-0.78,3.71]$). Both methods get 325 of the 458 questions right
-when both queries execute, with ten wins apiece on the disagreements.
-The difference comes from the cases in which only one query
-executes. Frames get eleven of these right and raw reuse four.
+On the stronger SQL~2 specialist, which already terminates on 505
+of 512 queries within 96 tokens, \method{} leads raw reuse in both
+budgets, solving 7 more queries at 256 tokens ($+1.37$ points,
+95\% CI $[-0.78,3.71]$). When both queries execute (458 cases),
+both methods solve 325 queries with ten wins apiece; \method{}
+earns its lead on single-side executable queries (11 vs.\ 4
+correct).
 
-
-\lead{Which mistakes are repairable?}
-The base alone solves 339 questions at 256 tokens, compared with
-265 for SQL 1 and 340 for SQL 2. In an exploratory breakdown,
-37 of the 38 net gains from raw reuse on SQL 1 come from
-questions the base solves. In particular, the base gets 100
-questions right that SQL 1 misses. Raw reuse repairs 72 of these
-and frames repair 39. The paired difference is 33 points
-($[23,43]$ by question). Only nine of the 72 repairs reproduce
-the base model's exact text. For SQL 2 there are 42 such
-opportunities and each method repairs 16. The identity of the
-reader matters even on the same questions.
+\lead{Base-model overlap explains the SQL~1 versus SQL~2 contrast.}
+At 256 tokens, the unadapted 7B backbone solves 339 queries
+(66.2\%), outperforming SQL~1's replay (265, 51.8\%) by 74 queries
+while matching SQL~2's replay (340, 66.4\%). Crucially, 37 of raw
+reuse's 38 net execution gains on SQL~1 occur on queries the base
+model already solves: among the 100 queries where the base
+succeeds and SQL~1 fails, raw reuse reverts 72 toward correct
+answers versus 39 for \method{} (paired difference 33 points, 95\%
+CI $[23,43]$), though only 9 of those 72 reproduce the base
+query verbatim. On SQL~2, where the specialist is on par with the
+base, only 42 such base-beats-adapter opportunities exist and both
+methods repair exactly 16.

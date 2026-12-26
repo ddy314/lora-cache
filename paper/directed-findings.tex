@@ -1,14 +1,18 @@
-What would we gain by calibrating every pair together?
-On 7B, twelve directed rank-eight regressions give a mean of
-32.30 millinats. Five independently fitted frames give 32.27.
-The paired difference is 0.03 millinats (95\% interval $-1.72$
-to $2.01$). A dense regression for each pair reaches 30.04,
-with most of the gain on SQL. On 0.5B the corresponding means
-are 19.67, 19.71 and 18.55.
-
-Two rank-eight changes of coordinates can compose to a rank-sixteen
-change. Table~\ref{tab:directed} tests the larger budget on 0.5B. With several writers, even knowing which pairs can
-be served cheaply need not settle the cost of sharing. For three
-experts, each pair can admit rank-eight frames in isolation while
-a common solution needs a uniform budget of eleven
-(Appendix~\ref{app:capacity}).
+\lead{Matching pair-specific regressions with $O(1)$ calibration.}
+Remarkably, independent base-only calibration suffers virtually no
+fidelity penalty relative to fitting a dedicated regression for
+every ordered expert pair. On 7B, twelve directed rank-eight
+regressions average 32.30 millinats versus 32.27 millinats for
+five independently fitted value frames (paired difference 0.03
+millinats, 95\% CI $-1.72$ to $2.01$). Unconstrained dense
+pairwise regressions reach 30.04 millinats (with gains
+concentrated on SQL), and 0.5B exhibits the same narrow spread
+(19.67 directed rank-eight, 19.71 frames, and 18.55 dense;
+Table~\ref{tab:directed} also tests rank-16 directed controls matching
+the worst-case rank of two composed rank-eight frames).
+Theoretically, Theorem~\ref{thm:capacity} in
+Appendix~\ref{app:capacity} characterizes the exact multi-expert
+rank budget law: for $s$ experts, shared coordinates can require a
+uniform rank of $h-\lfloor h/s\rfloor$ even when every pair
+individually needs less (e.g., rank~11 for three experts whose
+pairs each admit rank~8).

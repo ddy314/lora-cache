@@ -1,15 +1,17 @@
-\lead{How typical is the timed request?}
-The 64 documents cover a range of lengths and questions.
-The median time to first token after the switch is 3,999\,ms
-for replay, 127\,ms for raw reuse and 128\,ms for the compiled
-adapters. Including the initial write and 16 steps, the medians
-are 9.23, 5.36 and 5.40 seconds. Across the two length groups the
-saving from avoiding replay grows with the length of the document.
+\lead{Consistent speedups and fidelity across all 64 LongBench documents.}
+Across all 64 diverse LongBench documents (4,347 to 14,876
+tokens), compiled PEFT adapters sustain a 31.2$\times$ median
+handoff speedup, reducing time-to-first-token from 3,999\,ms under
+replay to 128\,ms (matching raw reuse's 127\,ms). End-to-end
+median latency including initial document prefill and 16 decode
+steps drops from 9.23\,s to 5.40\,s (1.71$\times$ speedup; raw
+reuse 5.36\,s), with savings scaling directly with document
+length.
 
-The first prediction is also where the new reader has the least
-context of its own. Compiling the frames reduces first-token KL
-from 219.6 to 138.5 millinats relative to raw reuse, a paired
-reduction of 81.1 (95\% interval 39.2 to 128.9). The compiled
-reader reproduces the replay answer on 44 of 64 questions,
-compared with 41 for raw reuse. The difference in answer F1 is
-0.6 points, with an interval from $-1.4$ to $3.0$.
+At the first predicted token, where the incoming reader relies
+most heavily on the inherited prefix, compiled \method{} slashes
+first-token KL from 219.6 to 138.5 millinats relative to raw
+reuse, a paired reduction of 81.1 millinats (95\% CI 39.2 to
+128.9). Compiled frames also increase complete replay agreement
+(44 vs.\ 41 of 64 documents) with slightly higher answer F1
+($+0.6$ points, 95\% CI $-1.4$ to $3.0$).

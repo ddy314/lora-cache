@@ -1,220 +1,251 @@
-\section{What survives a handoff?}
+\section{Empirical Evaluation}
 \label{sec:experiments}
 
 \begin{figure*}[t]
 \wideplot{geometry}
-\caption{\textbf{From projections to queries.}
-\textbf{a} Two sets of four rank-eight updates have identical spectra.
-Only the outside bank loses information at the original width.
-The vertical axis gives the residual in \eqref{eq:table} for orthonormal
-centered inputs, relative to total update energy.
-\textbf{b} On measured activations we allow as many extra coordinates
-as the sum of the adapter ranks. The same budget has different effects
-at the first layer and deeper in the network.
-\textbf{c} Changing the rank of the fitted value maps keeps the cache
-width fixed. Each curve averages 384 short, matched probes. Rank zero
-retains an offset. Shading marks the choice used throughout the main study.}
+\caption{\textbf{From projection geometry to readout calibration.}
+\textbf{a} Two banks of four rank-eight LoRA updates have identical
+mixture spectra, yet only the out-of-span bank loses information at
+native width (residual in \eqref{eq:table} for orthonormal centered
+inputs, relative to total update energy).
+\textbf{b} Allowing extra coordinates equal to the sum of adapter
+ranks nearly eliminates first-layer residual energy on real
+activations, whereas deeper-layer state divergence leaves substantial
+per-token residual energy even for an oracle encoder.
+\textbf{c} Varying the fitted value-frame rank at fixed native cache
+width (384 matched probes): low-rank readout frames capture nearly
+the full gain, with shading marking the uniform $k=8$ choice used
+throughout.}
 \label{fig:geometry}
 \end{figure*}
 
-We use four backbones with fourteen LoRA adapters in total.
-For Qwen2.5 0.5B, SmolLM2 1.7B and Qwen3 4B we train three experts
-each, for tool calls, SQL and reading. For Qwen2.5 7B we use five
-public adapters from different authors. We keep their weights fixed.
-Each adapter sees the base during calibration and never sees the
-other adapters it will encounter at test time. The same rank-eight
-recipe applies to all models, layers and tasks.
-Appendix~\ref{app:protocol} gives the full protocol.
+We evaluate \method{} across four instruction-tuned backbones and
+14 LoRA adapters spanning 0.5B to 7B parameters. For Qwen2.5 0.5B,
+SmolLM2 1.7B, and Qwen3 4B, we train three domain specialists per
+backbone (tool calling, SQL generation, and multi-hop reading).
+For Qwen2.5 7B, we evaluate five independent third-party public
+adapters from distinct authors without modifying their weights.
+Every adapter calibrates strictly against its frozen backbone on
+unlabeled text and never observes the peer adapters encountered at
+test time. The exact same rank-eight recipe ($k=8$, $\lambda=0.05$,
+$\rho=0.65$) is applied uniformly across all models, layers, and
+tasks without per-task tuning (full protocol in
+Appendix~\ref{app:protocol}).
 
-\subsection{The gap between storing a value and using it}
+\subsection{From token-level storage limits to attention readouts}
 
-The first layer offers a check on the width argument. Its input is
-the same under every expert. In exact arithmetic, allowing one
-extra coordinate for each rank-one component in every update should
-suffice. We measure this on 4,096 held-out calibration tokens. For
-each KV head we let an oracle choose the best affine code, constrained
-only to preserve the base. We divide the squared error in
-\eqref{eq:table}, summed over heads, by the squared distance between
-the unmodified base values and all expert values.
-
-With the extra rank budget the first layer leaves at most
-\firstMax\% of this error in bfloat16. In later layers the fraction
-rises to \laterMin--\laterMax\% across banks
-(Figure~\ref{fig:geometry}b). At these depths, each expert can send a different hidden
-state for the same token into the projection. Even a
-code chosen with access to all these states loses information. This
-observation explains our choice of target. The receiver generally
-reads only a particular weighted sum of those rows.
+Layer~1 provides a direct empirical test of the width analysis in
+Section~\ref{sec:width}, since all experts receive identical token
+embeddings. On 4,096 held-out calibration tokens per backbone, we
+compute the oracle affine residual in \eqref{eq:table} normalized
+by total squared distance from the base values. Supplying extra
+coordinates equal to the sum of adapter ranks reduces Layer~1
+residual error to at most \firstMax\% in bfloat16 across all four
+banks, matching the exact linear prediction. In deeper layers,
+however, upstream LoRA adaptations cause each expert to feed
+different hidden states into the value projection, raising the
+oracle token-level residual to \laterMin--\laterMax\%
+(Figure~\ref{fig:geometry}b). Even an omniscient encoder with full
+replay access cannot recover every individual token value in
+deeper layers. This finding directly explains why calibrating on
+pooled attention readouts (Section~\ref{sec:fit}) substantially
+outperforms matching isolated token values.
 
 \begin{table*}[t]
 \centering
-\caption{\textbf{One handoff, 512 prompts per row.}
-KL is measured along the replay continuation. Last 32 recomputes a
-short suffix. Token fits the same frames to individual values.
-Same requires the entire generated sequence to match replay.
-Task scores are single-call correctness on BFCL, execution on Spider
-and token F1 on HotpotQA. Table~\ref{tab:effects} gives paired intervals.}
+\caption{\textbf{Single-handoff fidelity and task scores across four backbones (512 prompts per row; 6,144 handoffs total).}
+KL (millinats, $\downarrow$) is measured along the replay
+continuation; Last~32 recomputes the final 32 prefix tokens; Token
+fits identical rank-eight frames to isolated token values. Same
+(\%, $\uparrow$) requires complete greedy sequence agreement with
+replay, including termination. Task scores report single-call
+accuracy on BFCL, execution accuracy on Spider, and token F1 on
+HotpotQA. Paired confidence intervals appear in
+Table~\ref{tab:effects}.}
 \label{tab:main}
 \reporttable{main}
 \end{table*}
 
-\subsection{Can a reader pick up where another left off?}
+\subsection{Single-handoff fidelity across four backbones}
 
-The writer processes a complete request, then hands the cache to
-a different expert at the assistant marker. For each backbone we
-use the same 512 requests from BFCL, 512 from Spider and 512 from
-HotpotQA \citep{bfcl,spider,hotpot}. We rotate the writer while
-holding the specialist that answers each task fixed. We check that
-the stored prefix is unchanged through generation.
+In our primary evaluation, a writer expert processes the full
+prompt and hands off its KV cache to a different specialist at the
+assistant marker. Each backbone runs the exact same 1,536 prompts
+(512 BFCL tool calls, 512 Spider SQL queries, and 512 HotpotQA
+reading items \citep{bfcl,spider,hotpot}), rotating the writer
+while holding the task specialist fixed, and verifying that the
+cached prefix remains strictly untouched through generation.
 
-\lead{Three views of one handoff.}
-First we record the greedy answer from a fresh run of the reader.
-At each prediction along this path, we compare the reader's full
-vocabulary distribution $p_t$ with the method's $q_t$. Our primary
-endpoint is
+\lead{Evaluation metrics.}
+We evaluate every handoff along three complementary axes. First,
+we measure distributional fidelity along the receiver's greedy
+replay continuation via mean next-token KL divergence,
 \[
   \frac{1}{T}\sum_{t=1}^T \kl(p_t\|q_t),
 \]
-including the end decision when it occurs. This compares predictions
-given identical tokens. We also let each method generate its own
-answer. We count exact token agreement with replay and grade the
-answer against the task reference. A correct SQL query can differ
-from replay in its choice of aliases. It can also fix a mistake
-in replay.
+including the end-of-turn prediction. Second, we let each method
+decode freely and measure exact complete-sequence agreement with
+replay (Same) as well as argmax flip rates. Third, we grade free
+generations against ground-truth task references.
 
-\lead{Agreement.}
-Across \totalPositions{} reference predictions the mean of the
-per-answer KL values falls from \rawKL{} to \frameKL{} millinats.
-The relative reduction is \KLgap\% (paired 95\% interval
-\KLinterval). Resampling whole databases and tool families gives
-an interval of \clusterInterval. The mean decreases in
-\betterCells{} of twelve model--task cells and in
-\improvedPairs{} of \totalPairs{} ordered writer--reader pairs.
-There are \extraMatches{} additional exact matches, a gain of
-\matchChange{} percentage points (95\% interval \matchInterval).
-The difference is easiest to see on SQL. On SmolLM2, for example,
-a reader handed the raw cache reproduces its query on 21.3\% of
-requests. With frames it does so on 56.2\% (Table~\ref{tab:main}).
-Three new 0.5B banks trained with different seeds gain 8.9 to 9.6
-points in agreement across tasks, compared with 11.5 for the
-original bank (Appendix~\ref{app:replication}).
+\lead{Headline fidelity gains.}
+Across all 6,144 handoffs and \totalPositions{} reference token
+predictions, \method{} slashes mean next-token KL from \rawKL{} to
+\frameKL{} millinats, a \textbf{\KLgap\%} relative reduction
+(paired 95\% CI~\KLinterval; cluster-resampled
+CI~\clusterInterval{} over databases and tool families). Mean KL
+improves in all \betterCells{} of 12 model--task cells
+(\sureCells{} with 95\% CIs excluding zero), in
+\improvedPairs{} of \totalPairs{} ordered writer--reader pairs,
+and on \betterPrompts\% of individual prompts (even in the sole
+remaining pair, 7B SQL~2 to reading, \method{} improves 79 of 128
+prompts; Appendix~\ref{app:detail}). Complete greedy answer
+agreement rises by \textbf{\matchChange{} percentage points}, from
+\rawMatch\% to \frameMatch\% (95\% CI \matchInterval), adding
+\extraMatches{} exact sequence matches while cutting token-level
+argmax flips nearly in half (from \rawFlip\% to \frameFlip\%).
+Gains are especially dramatic on structured generation: on SmolLM2
+SQL, exact replay agreement jumps from 21.3\% under raw reuse to
+56.2\% under \method{} (Table~\ref{tab:main}). Independent
+replications across three fresh 0.5B training seeds reproduce the
+same low post-frame KL (18.90--20.41 vs.\ 20.54 millinats
+originally) and yield consistent +8.9 to +9.6 percentage-point
+agreement gains (Appendix~\ref{app:replication}).
 
 \begin{table}[t]
 \centering
-\caption{\textbf{What other uses of the prefix buy.}
-Means over twelve cells. KL is in millinats. Total variation (TV),
-argmax disagreements (Flip) and exact sequences (Same) are percentages.
-Self uses the receiver as the writer to isolate numerical error.}
+\caption{\textbf{Comparison against prefix-preparation and calibration baselines.}
+Means over all 12 model--task cells (6,144 handoffs). KL is in
+millinats ($\downarrow$); total variation (TV), argmax flips
+(Flip), and exact complete sequences (Same) are percentages. Self
+uses the receiver as its own writer to isolate bfloat16 rounding.}
 \label{tab:pooled}
 \reporttable{pooled}
 \end{table}
 
-\lead{What should the writer prepare?}
-A system that knows its next reader can apply that reader's
-projections to the writer's layer inputs. A system with extra
-prefill capacity can also maintain the base model's state and
-reproject from there \citep{precache}. We test both choices at every layer. A third option is to give
-the reader the base cache as it stands. This works particularly
-well for the public reading expert.
-Its KL is 3.78 millinats, compared with 46.56 for frames. The
-same base history is a poor match for the public SQL expert,
-where the figures are 122.13 and 15.89. A shared history useful
-to one reader can be a bad choice for the next.
+\lead{Comparison with stronger serving and calibration baselines.}
+Table~\ref{tab:pooled} compares \method{} against both alternative
+cache-preparation strategies and matched-interface ablations:
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+\item \textbf{Readout vs.\ token and data ablations:} Under the
+  exact same cache interface and calibration texts, fitting pooled
+  attention readouts cuts KL by \vsToken\% relative to fitting
+  isolated token values (17.05 vs.\ 25.11 millinats), and
+  including unlabeled base chat continuations cuts KL by
+  \vsPacked\% relative to packed text alone (17.05 vs.\ 30.00).
+\item \textbf{Suffix recomputation:} Recomputing the final 32
+  prefix tokens (Last~32) still incurs 24.69 millinats KL and
+  61.7\% exact agreement; zero-rewrite \method{} outperforms
+  Last~32 by \vsTail\% in KL and +7.1 points in exact agreement
+  across the pooled benchmark (while Last~32 remains stronger only
+  on 7B HotpotQA).
+\item \textbf{Oracle reprojection and base caching:} Even
+  strategies that know the next reader in advance (reprojecting
+  writer inputs) or run an extra full base-model prefill pass
+  (Base and Base+proj.\ \citep{precache}) trail \method{} across
+  the 12-cell pool (30.52, 60.59, and 33.99 vs.\ 17.05 millinats).
+  Moreover, raw base caching is sharply brittle across specialists:
+  it achieves 3.78 millinats on the near-base 7B reading adapter,
+  but degrades severely to 122.13 millinats on the specialized 7B
+  SQL adapter (vs.\ 15.89 for \method{}).
+\end{itemize}
 
-Two controls in Table~\ref{tab:pooled} use exactly the same
-cache interface as frames. On identical calibration texts, fitting
-the readout reduces KL by \vsToken\% relative to fitting individual
-values. The choice of text matters too. Adding short chat
-continuations reduces KL by \vsPacked\% compared with fitting
-readouts on packed text alone. We can also ask the reader to
-recompute the last 32 prefix tokens. This beats frames on 7B
-reading. Across all twelve cells, frames reduce KL by \vsTail\%
-relative to this suffix pass.
-
-\subsection{Which part of the cache matters?}
+\subsection{Causal interventions and component attribution}
 \label{sec:probes}
 
-To locate the error we intervene on the prefix directly at
-0.5B and 7B. We take 128
-prompts from each task and hold the continuation fixed to up to 16
-tokens of a dataset answer. This time we translate the prefix in
-memory and write the suffix natively, so that the only difference is
-in the transferred prefix. We can now substitute replay's keys or
-values separately, change the rank, and compare with a map fitted
-for the specific pair. Figure~\ref{fig:geometry}c and
-Table~\ref{tab:probes} report these interventions.
+To isolate where handoff fidelity comes from, we perform direct
+prefix interventions on 384 matched prompts (128 per task) at 0.5B
+and 7B over up to 16 reference answer tokens. Translating the
+prefix once in memory and writing the suffix natively cleanly
+isolates prefix transfer error, allowing us to substitute exact
+replay keys or values independently, sweep frame rank, and compare
+against pair-specific regressions (Figure~\ref{fig:geometry}c and
+Table~\ref{tab:probes}).
 
 \input{probe-findings}
 
-\subsection{Who wrote the document?}
+\subsection{Multi-turn ownership asymmetry and round-trip stability}
 \label{sec:owner}
 
 \begin{figure*}[t]
 \wideplot{ownership}
-\caption{\textbf{Changing the first writer changes the value of a correction.}
-\textbf{a} Later roles and all tokens are identical in both runs. At
-the highlighted turn C reads either A's initial block or its own.
-\textbf{b} Attention assigned to all other writers at replay queries.
-\textbf{c} Reduction in output KL relative to raw reuse. Positive values
-favor frames. Bars give paired 95\% bootstrap intervals from 96 whole
-conversations per corpus and model.}
+\caption{\textbf{Empirical confirmation of ownership asymmetry in multi-turn conversations.}
+\textbf{a} All dialogue tokens and subsequent expert turns remain
+identical; only the initial writer of the opening passage changes
+between experts~A and~C.
+\textbf{b} Replay attention mass directed to foreign-written rows.
+\textbf{c} KL reduction over raw reuse (positive values favor
+\method{}), confirming that gains scale sharply with foreign
+attention mass across both corpora and backbones (paired 95\%
+bootstrap CIs over 96 whole conversations).}
 \label{fig:owner}
 \end{figure*}
 
-Consider a reader returning to a document after a tool call.
-The history has grown and the cache now contains another writer's rows.
-Yet most of the evidence may still come from the returning reader's
-own text. This situation lets us vary the exposure to foreign rows
-without changing a single word of the problem.
+Our foreign-mass envelope (Theorem~\ref{thm:envelope}) predicts a
+distinctive behavioral signature in multi-turn conversations:
+because an expert reads its own prior tokens through the exact
+identity $T_a\circ T_a^{-1}=I$, coordinate translation should
+deliver much larger gains when a reader inherits a long opening
+passage written by another expert than when it returns to a
+passage it wrote itself.
 
-We run eight recorded exchanges from each of 96 CoQA dialogues
-\citep{coqa} and four from each of 96 multi-turn BFCL requests.
-Three experts take turns with a single growing cache. In a paired
-run we change only the expert responsible for the opening block.
-For the two experts that alternate as initial writer, every later
-read then has both an own-prefix and an inherited-prefix version.
-The reference distribution is identical within a pair.
+We test this prediction via paired interventions across 96
+eight-turn CoQA dialogues \citep{coqa} and 96 four-turn BFCL
+multi-turn sessions. Three experts alternate over a single growing
+cache, and within each matched pair we swap \emph{only} the expert
+responsible for the opening block while holding every token and
+every subsequent role fixed. Each turn read by the two alternating
+initial writers thus yields a strictly matched own-prefix versus
+inherited-prefix comparison against the exact same replay
+distribution.
 
 \input{owner-findings}
 
-\subsection{When the next input depends on the model}
+\subsection{Interactive multi-step retrieval and delayed-question long contexts}
 
-We also let the agents act. Given ten page titles and a question,
-a tool expert requests a page by name. Another role sees the
-returned text and requests a second page. A reading expert then
-answers. The environment returns an error for an invalid request.
-After a shared first lookup each method follows its own trajectory.
-This turns a small change in a call into a possible change in the
-evidence available to the final reader. We use 256 additional
-HotpotQA questions. A complementary test with 64 long documents
-holds the text fixed and withholds the question until after the
-handoff \citep{longbench}.
+Beyond fixed-transcript handoffs, we evaluate two demanding
+agentic regimes where cache state can alter downstream evidence
+gathering or where the question is unknown at write time. First,
+in a live two-step HotpotQA retrieval benchmark (256 additional
+questions disjoint from the main pool), a tool expert selects a
+page from ten candidate titles, a second role observes the
+returned text (or interface error) and issues a follow-up request,
+and a reading expert answers; after the shared initial call, each
+method follows its own live trajectory. Second, in a
+delayed-question LongBench evaluation \citep{longbench} across 64
+documents of 4,347 to 14,876 tokens, a writer encodes the full
+document before the unseen question is revealed to the receiving
+reading expert.
 
 \input{live-findings}
 
-\subsection{Preserving a mistake}
+\subsection{Decoupling transfer fidelity from adapter quality}
 \label{sec:budget}
 
-For a developer who has tested a specialist before deploying
-it, one question is how many passing cases it will lose at a
-handoff. We split the common pool by the result of replay,
-using exact match for the binary reading grade. Of 3,106 passing
-cases, raw reuse loses 306 and frames lose 254, a reduction of
-1.67 percentage points (paired 95\% interval 0.67 to 2.69).
-The same tendency to follow replay also has a cost. Among the
-3,038 cases that replay fails, raw reuse fixes 348 and frames
-fix 240 (Table~\ref{tab:grades}).
+A central requirement for safe production deployment is preserving
+a validated specialist's passing cases across handoffs. Partitioning
+all 6,144 handoffs by replay outcome (using exact match for binary
+reading grading) confirms this benefit: among the 3,106 cases
+where replay passes, \method{} significantly reduces regression
+losses relative to raw reuse, from 306 down to 254 (a 1.67
+percentage-point improvement, 95\% CI 0.67 to 2.69), while
+achieving the fewest total grade flips of any transfer method
+(Table~\ref{tab:grades}).
 
-On the public 7B SQL adapter, frames reduce KL on \emph{every one}
-of the 512 prompts. Exact agreement with replay more than doubles,
-from 14.5\% to 34.6\%. Yet fewer queries return the right result.
-Execution accuracy falls from 64.3\% to 56.1\%.
-
-The reason becomes clearer if we start with replay. At the 96-token
-limit it solves 260 problems. Raw reuse breaks 24 of these successes
-and frames break 26. Most of the gap comes from the other 252
-problems. Raw reuse corrects 93 replay mistakes, while frames correct
-only 53. Preserving the reader's behavior can mean giving up an
-accidental improvement.
+At the same time, faithfully matching a specialist exposes an
+important methodological distinction between \emph{transfer
+fidelity} and \emph{downstream task score}. Among the 3,038 cases
+where replay fails, uncalibrated raw reuse perturbs outputs away
+from the target expert more often, producing 348 accidental
+repairs versus 240 under \method{}. This effect is sharpest on the
+first public 7B SQL adapter (SQL~1): \method{} lowers KL on
+\emph{every single one} of the 512 prompts and more than doubles
+exact agreement with replay (from 14.5\% to 34.6\%), yet execution
+accuracy is 56.1\% versus 64.3\% for raw reuse. Breaking down
+replay's 512 outcomes explains why: replay solves only 260 queries
+at the 96-token limit, both methods preserve nearly identical
+fractions of those passes (24 vs.\ 26 losses), and the entire
+accuracy gap stems from raw reuse serendipitously correcting 93
+replay failures versus 53 under \method{}.
 
 \input{budget-findings}

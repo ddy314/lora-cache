@@ -1,13 +1,19 @@
-Replacing values has the larger effect. On 7B the raw gap is
-79.7 millinats. Supplying the exact replay keys leaves 63.6.
-Supplying its values instead leaves 15.6. The ordering holds on
-0.5B as well. These two interventions do not add. Changing the
-keys changes the weights applied to the values.
+\lead{Values dominate keys.}
+Prefix substitution confirms that value mismatch accounts for the
+overwhelming share of handoff error. On 7B, raw reuse incurs
+79.7 millinats of KL; substituting exact replay keys reduces this
+only modestly to 63.6, whereas substituting exact replay values
+slashes error fivefold to 15.6. The identical ordering holds on
+0.5B. These effects are non-additive because key differences
+modulate attention weights over the value rows.
 
-A fitted rank-eight frame leaves 32.3 millinats on 7B. Giving
-it replay keys lowers this to 25.4. The direction of the transfer
-matters. Interchanging writer and reader raises the error to
-249.7. The first few fitted directions account for most of the gain,
-and using all 128 gives 31.9.
+A rank-eight value frame alone cuts 7B probe KL from 79.7 to
+32.3 millinats (and to 25.4 when paired with exact replay keys),
+capturing nearly the full rank-128 ceiling (31.9 millinats) with
+just eight directions per head (Figure~\ref{fig:geometry}c).
+Orientation is decisive: reversing writer and reader frames causes
+error to spike to 249.7 millinats, confirming that the learned
+maps capture genuine directional coordinate geometry rather than
+generic smoothing.
 
 \input{directed-findings}

@@ -1,10 +1,12 @@
-\section{How much can a foreign block change a read?}
+\section{Sharp Foreign-Mass Error Envelopes and Layer Propagation}
 \label{app:bounds}
 
-A long prefix can be almost irrelevant to a particular query. Conversely,
-a single foreign row can dominate the output. We give an exact envelope
-for the error in a head when perturbations are confined to part of its
-history, then account for propagation through earlier layers.
+In multi-turn conversations, a reader's attention mass on
+foreign-written rows varies widely across queries and turns. We
+derive an exact, attainable single-head error envelope in terms of
+this foreign mass, lift it across transformer layers without
+cross-turn products of transfer matrices, and connect hidden-state
+deviations to next-token KL via Specht's ratio.
 
 \subsection{A sharp bound at one head}
 
@@ -131,16 +133,16 @@ $A_\ell=\|(A_{\ell,h})_h\|_2$. In Euclidean norm,
  L_P\{(1+L_O A_\ell)E_\ell+L_O\eta_\ell\}.
  \label{eq:propagate}
 \end{equation}
-This follows by concatenating the head errors, applying the output
-projection, adding the incoming residual error and applying the
-remainder of the block. With shared embeddings $E_0=0$. Iterating
-\eqref{eq:propagate} introduces factors across \emph{layers}.
-The number of handoffs enters through the states and attention
-patterns, without a product of transfer matrices across turns.
-These worst-case constants can be large. We measure the intrinsic
-read errors and the decoder discrepancies directly in the dialogue
-experiment. The argument conditions on common tokens and does not
-bound the downstream effect of sampling different answers.
+This follows by concatenating head errors, applying the output
+projection, adding the incoming residual discrepancy, and passing
+through the remainder of the block. Because token embeddings are
+shared, $E_0=0$. Crucially, iterating \eqref{eq:propagate}
+accumulates Lipschitz factors only across \emph{layers}, never as
+a product of transfer matrices across dialogue turns; the turn
+schedule enters solely through the realized hidden states and
+foreign attention patterns. Section~\ref{sec:owner} empirically
+verifies the resulting ownership asymmetry and measures both
+intrinsic read errors and full-decoder KL directly.
 
 
 \subsection{From a hidden state to a token}

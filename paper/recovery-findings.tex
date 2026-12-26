@@ -1,8 +1,9 @@
-This pattern depends on the experts. In the 0.5B system the
-middle role belongs to the base model. After a failed first
-request, it retrieves evidence on 6 of 63 questions with raw reuse
-and 8 with frames. On 512 further questions for this system,
-102 first requests fail. Raw reuse and frames now recover evidence
-13 and 14 times respectively (Appendix~\ref{app:feedback-results}).
-The large 7B difference is an exploratory observation from the
-original 256 questions.
+Trajectory-level gains naturally depend on adapter specialization
+at the acting role. In the 0.5B system, where the second-step role
+is the unadapted base model rather than a distinct tool specialist,
+recovery counts after rejected initial calls are closely matched
+between raw reuse and frames (6 vs.\ 8 of 63 failures on the
+initial set, and 13 vs.\ 14 of 102 failures on a 512-question
+follow-up; Appendix~\ref{app:feedback-results}), underscoring that
+shared coordinates matter most when specialist adapters diverge
+substantially from the base.

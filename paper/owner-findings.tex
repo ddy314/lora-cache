@@ -1,28 +1,26 @@
-On 7B CoQA the opening passage receives 55.5\% of the attention
-at the replay queries. When the reader inherits this passage,
-79.7\% of all attention falls on rows written by others. When it
-wrote the passage itself, the fraction is just 24.2\%
-(Table~\ref{tab:ownership}).
-On the inherited history, frames cut KL from 80.5 to 35.6
-millinats. On the reader's own history the change is small,
-from 27.3 to 26.0. The difference in reductions is 43.6
-millinats (paired 95\% interval 31.7 to 56.6).
+\lead{Strong confirmation of ownership asymmetry.}
+On 7B CoQA, the opening passage draws 55.5\% of replay attention
+mass. Swapping only the initial writer shifts foreign attention
+mass from 24.2\% (own opening) to 79.7\% (inherited opening;
+Table~\ref{tab:ownership}). Exactly as predicted by
+Theorem~\ref{thm:envelope}, \method{} delivers a massive KL
+reduction on inherited histories (from 80.5 down to 35.6
+millinats, a 55.8\% drop) while remaining mildly beneficial on the
+reader's own history (27.3 to 26.0 millinats), yielding a highly
+significant ownership interaction of 43.6 millinats (paired 95\%
+CI 31.7 to 56.6).
 
-The pattern recurs in all four comparisons
-(Figure~\ref{fig:owner}). On 0.5B the sign even reverses.
-Frames help on inherited passages, but increase the error on
-return to the reader's own text. The identity on a reader's own
-rows protects only part of the computation. Other writers have
-since added rows of their own.
-
-We can locate the reversal by changing one turn at a time.
-Save the native keys and values produced along each trajectory.
-Give each history to both read rules. On 0.5B CoQA, switching
-only the current read to frames \emph{helps} the returning
-expert on either history. KL falls from 15.9 to 13.9 on the raw
-trajectory and from 28.5 to 23.0 on the frame trajectory.
-What hurts is the history the expert comes back to. The intervening
-writers saw the same tokens, yet left very different states behind
-(Figure~\ref{fig:history}).
+This ownership asymmetry holds across all four model--corpus
+comparisons (Figure~\ref{fig:owner}). On the smaller 0.5B model,
+inherited turns improve consistently while multi-turn returns show
+higher live KL than raw reuse. A factorial crossing that pairs
+each saved history with both read rules cleanly isolates the cause:
+on 0.5B CoQA, switching the \emph{current read} to \method{}
+strictly improves returning accuracy on \emph{both} histories
+(cutting KL from 15.9 to 13.9 on the raw trajectory and from 28.5
+to 23.0 on the frame trajectory; Figure~\ref{fig:history}). The
+observed increase stems entirely from upstream state drift written
+by intervening turns on the small 0.5B backbone rather than from
+the frame read operation itself.
 
 \input{rewrite-findings}

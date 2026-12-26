@@ -1,4 +1,4 @@
-\section{The information in a pooled row}
+\section{Information-Theoretic Width Limits for Pooled Attention}
 \label{app:exact}
 
 \subsection{A quantitative obstruction for nonlinear decoders}
@@ -36,18 +36,21 @@ decomposition. Adding the mean back attains the corresponding affine
 solution. This is a different error criterion from the uniform error
 over readers and probability vectors.
 
-\subsection{How much can a nonlinear reader recover?}
+\subsection{Tight ambiguous-read bounds for nonlinear decoders}
 
-A test for a \emph{given} code is to look for two very different
-reads that produce the same vector. Write $F_j$ for the $n\times d$
-table requested by reader $j$ and $C=[\one\ E]$. Put
+To lower-bound the error of a \emph{given} shared code $E$, we
+search for pairs of distinct histories that pool to the identical
+code vector. Write $F_j$ for the $n\times d$ table requested by
+reader $j$ and $C=[\one\ E]$. Define
 \[
  \delta(E)=\max_j\max_{\substack{C^\top u=0\\ \|u\|_1\le1}}
                        \|u^\top F_j\|_2 .
 \]
-One can certify a large error with a single such vector $u$.
-The following result shows how much this test could miss even
-if the reader were allowed an arbitrary nonlinear decoder.
+Any feasible witness $u$ directly certifies an unavoidable error
+for every decoder. The following proposition shows that this
+linear witness characterizes the optimal worst-case error of an
+arbitrary \emph{nonlinear} decoder up to a sharp dimensional
+factor.
 
 \begin{prop}[Ambiguous reads]
 For fixed $E$, let $e^\star(E)$ be the minimum worst-case error
@@ -163,13 +166,15 @@ unchanged.
 
 \input{finite}
 
-\subsection{What the encoder can know}
+\subsection{Information available to causal writers}
 
-Suppose a writer observes only $h(x)$. Exactness on singletons requires
-$F(x)=F(y)$ whenever $h(x)=h(y)$. If this condition holds, the upper
-bound in Theorem~\ref{thm:width} factors through $h$ by taking affine
-coordinates of the common target on each fiber. If it fails, no width
-removes the ambiguity. In particular, a writer with only a native value
-cannot in general recover what a differently adapted network would
-have produced at the same token. The value frames approximate this
-map while preserving the writer's own read exactly in real arithmetic.
+Suppose a causal writer observes only $h(x)$. Exactness on
+singleton histories requires $F(x)=F(y)$ whenever $h(x)=h(y)$.
+When this fiber condition holds, the upper bound of
+Theorem~\ref{thm:width} factors directly through $h$ via affine
+coordinates on each fiber; when it fails, no cache width can
+eliminate the ambiguity. In particular, a writer observing only
+its native value cannot in general reconstruct what a differently
+adapted network would produce at deeper layers. \method{}
+optimally approximates this mapping at the readout level while
+preserving each writer's own read exactly in real arithmetic.

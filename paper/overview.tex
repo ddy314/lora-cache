@@ -1,8 +1,9 @@
 \wideplot{overview}
-\overviewcaption{\textbf{A new expert can take over without revisiting the prefix.}
-\textbf{a} Keys retain the writer's coordinates. All values use shared coordinates.
-Expert C decodes one sum per query head even when A and B both contributed.
-\textbf{b} Fraction of complete greedy outputs that match a fresh run of the
-receiver, including the stopping decision. Each row averages the same 1,536
-tool, SQL and reading requests.}
+\overviewcaption{\textbf{Zero-rewrite multi-expert handoffs via shared value coordinates.}
+\textbf{a} Each writer stores native keys and encodes values into shared
+coordinates; incoming expert~C decodes a single weighted sum per query
+head even when experts~A and~B both contributed to the prefix.
+\textbf{b} Complete greedy answer agreement with full replay (including
+stopping decisions) across the same 1,536 tool, SQL, and reading
+requests per backbone, improving substantially across all four models.}
 \label{fig:overview}

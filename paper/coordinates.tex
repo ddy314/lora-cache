@@ -1,82 +1,105 @@
-\section{A cache that survives a change of expert}
+\section{Value Frames: Shared Coordinates for Multi-Expert KV Caches}
 \label{sec:coordinates}
 
-Consider a decoder whose experts are ordinary LoRA adapters on a common
-backbone \citep{hu2022}. Each expert may change the projections and the
-feed-forward layers. Its parameters stay fixed throughout a session.
-A router assigns an expert to each new block of tokens. All blocks share
-one tokenization, one position counter and one causal mask.
+Consider a decoder serving a pool of specialists implemented as
+standard LoRA adapters on a shared frozen backbone
+\citep{hu2022}. Each adapter may modify attention projections as
+well as feed-forward layers, and its parameters remain fixed
+throughout a session. At inference time, a router assigns an
+expert to each incoming block of tokens. All blocks share one
+tokenizer, one position counter, and one causal attention mask.
 
-\lead{What a handoff should preserve.}
-At a switch to expert $a$, the expensive reference feeds the entire token
-history through $a$ and then continues. Call this \emph{replay}. The least
-expensive alternative lets $a$ read the previous keys and values directly.
-Call this \emph{raw reuse}. They agree if all upstream states and cached
-projections agree. A low rank for the weight update alone gives no such
-guarantee. Our goal is to approximate replay with the storage and access
-pattern of raw reuse.
+\lead{Handoff objective.}
+When control transfers to expert $a$, the exact behavioral
+reference feeds the entire preceding token history through $a$
+and then continues generation; we call this \emph{replay}. The
+zero-overhead alternative lets $a$ read the cached keys and
+values written by prior experts directly; we call this
+\emph{raw reuse}. Although low-rank weight updates change only a
+small subspace of parameters, they still shift intermediate
+hidden states and cached projections across layers. Our goal is
+to recover replay behavior while preserving the exact storage
+footprint and zero-rewrite access pattern of raw reuse.
 
-\subsection{Put all values in the same coordinates}
+\subsection{Compositional value coordinates and mixed-writer reading}
 
-Work in one layer and one KV head of width $d$. Vectors are rows.
-Expert $a$ carries an invertible affine map from shared to native values,
+Fix one transformer layer and one KV head of width $d$, using row
+vectors throughout. Each expert $a$ is equipped with an
+invertible affine map from shared coordinates to its native value
+space,
 \begin{equation}
  T_a(z)=zM_a+b_a,\qquad M_a=I+D_a.
  \label{eq:frame}
 \end{equation}
-The unadapted base uses $M_0=I$ and $b_0=0$. We call these maps
-\emph{value frames}. They are specific to a layer and a KV head. Query
-heads sharing that KV head use the same map.
+The unadapted base model defines the reference coordinates via
+$M_0=I$ and $b_0=0$. We call this family of layer- and
+KV-head-specific maps \emph{value frames}. All query heads
+grouped with a given KV head share its map.
 
-When $a$ writes a token, it appends its ordinary post-rotary key and stores
+When expert $a$ writes a token, it appends its ordinary
+post-rotary key and stores the encoded value
 \begin{equation}
  z=(v-b_a)M_a^{-1}
  \label{eq:write}
 \end{equation}
-in the value slot. To read, it runs standard attention on the shared
-rows and applies $T_a$ to the output of each query head. The attention
-kernel does not need to know which expert wrote a row. The two operations
-apply to newly computed vectors, independent of how much history has
-already accumulated.
+in the value slot. When reading, expert $a$ executes standard
+scaled dot-product attention over the shared cache and applies
+$T_a$ once to the resulting weighted output of each query head.
+The attention kernel requires no knowledge of which expert wrote
+any prior row, and both write and read transforms operate solely
+on newly computed vectors in $O(1)$ time with respect to prefix
+length.
 
-\begin{prop}[One read for a mixed history]
+\begin{prop}[Exact mixed-writer equivalence]
 \label{prop:implementation}
-Let $s_i$ denote the writer of token $i$ and let $v_i$ be its value at
-the time of writing. For any normalized attention weights $p_i$,
+Let $s_i$ denote the writer of token $i$ and let $v_i$ be its
+native value at write time. For any normalized attention weights
+$p_i$,
 \begin{equation}
  T_a\!\left(\sum_i p_i z_i\right)
  =\sum_i p_i (T_a\circ T_{s_i}^{-1})(v_i).
  \label{eq:read}
 \end{equation}
-In exact arithmetic the entire decoder therefore implements a virtual
-cache that translates each row directly from its original writer into
-the current reader's coordinates. A session using one expert agrees
-exactly with that expert's ordinary decoder.
+In exact arithmetic, the shared-cache decoder is therefore
+identical to a virtual decoder that translates every cached row
+directly from its original writer into the current reader's
+native coordinates. In particular, any single-expert session
+reproduces that expert's ordinary decoder exactly.
 \end{prop}
 
 \begin{proof}
-Distribute $M_a$ over the sum and use $\sum_i p_i=1$ to distribute the
-bias. At the first layer the virtual and shared implementations see the
-same token embeddings. If they agree at a layer's input they produce
-the same queries, keys and native values, hence the same weights.
-Equation~\eqref{eq:read} gives identical attention outputs and the
-remaining operations coincide. Induction over layers and appended
-blocks proves the claim. For a single expert every relative map is
-the identity.
+Distribute $M_a$ across the sum and use $\sum_i p_i=1$ to
+distribute the bias $b_a$. At the first layer, the virtual and
+shared decoders receive identical token embeddings. Inductively,
+identical layer inputs produce identical queries, keys, native
+values, and attention weights; equation~\eqref{eq:read} ensures
+identical attention outputs, and all downstream sublayers
+coincide. Induction over layers and appended blocks completes the
+proof. For a single expert, every relative map $T_a\circ T_a^{-1}$
+reduces to the identity.
 \end{proof}
 
-An expert that returns after a dozen switches reads its own old values
-through the identity. An intervening reader never translates those
-rows in place. Earlier handoffs can still change the hidden states
-from which \emph{new} keys and values are made. This is the distinction
-between exact implementation of the maps and recovery of replay.
+Two structural properties follow immediately from
+Proposition~\ref{prop:implementation}. First, an expert that
+returns after arbitrarily many intermediate switches reads its
+own prior values through the exact identity $T_a\circ T_a^{-1}=I$,
+avoiding the cumulative distortion incurred when pairwise maps
+rewrite cache pages in place (Section~\ref{sec:owner}). Second,
+because prior slots remain strictly read-only, any discrepancy
+from full replay arises solely from cross-expert value estimation
+and upstream state drift in newly generated tokens, rather than
+from corrupting previously stored rows.
 
-\lead{Admitting an expert late.}
-A new expert fits only against the common base. Existing maps and cache
-pages remain unchanged. To see why a collection of unrelated pairwise
-regressions is harder to deploy, write $S_{ab}=T_b\circ T_a^{-1}$ for
-the transfer from $a$ to $b$. Then
-$S_{bc}\circ S_{ab}=S_{ac}$. Conversely, any invertible family with
-this composition law and $S_{aa}=I$ factors this way by taking
-$T_a=S_{0a}$. The next section shows why the affine form itself is
-forced when a single full-width value read must serve every writer.
+\lead{$O(1)$ independent onboarding and cocycle factorization.}
+Writing $S_{ab}=T_b\circ T_a^{-1}$ for the induced transfer from
+expert $a$ to expert $b$, value frames automatically satisfy the
+compositional cocycle law $S_{bc}\circ S_{ab}=S_{ac}$ with
+$S_{aa}=I$. Conversely, any invertible transfer family obeying
+this composition law factors uniquely through a common coordinate
+system via $T_a=S_{0a}$. Operationally, admitting a new specialist
+requires calibrating only a single frame $T_a$ against the frozen
+backbone, leaving all existing adapters, frames, and live cache
+pages untouched. Section~\ref{sec:width} establishes that this
+affine factorization is not merely convenient, but mathematically
+forced whenever a single native-width value cache must serve all
+writers exactly.

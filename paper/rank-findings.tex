@@ -1,9 +1,9 @@
-\lead{The cost of halving the number of directions.}
-At a ceiling of 64, the 0.5B adapters have eight directions
-to divide between two heads. They retain 95.7\% of the reduction
-in mean KL on full answers (95\% interval 94.4 to 97.0).
-Changing the allocation matters most at the smaller limit of 32,
-where the heads must share just three directions. There the
-calibration rule reduces KL by 0.54 millinats relative to an even
-split. At 64 the difference is small and changes sign. Optimizing
-the calibration loss need not give the best answer distribution.
+\lead{High fidelity under strict adapter rank ceilings.}
+Capping exported LoRA rank at 64 on 0.5B leaves eight frame
+directions to allocate across two KV heads, shrinking adapter disk
+size by 41\% while retaining 95.7\% of the full-rank KL reduction
+on complete greedy answers (95\% CI 94.4\% to 97.0\%). Under the
+tightest ceiling of 32 (three directions shared across two heads),
+dynamic-programming allocation outperforms an even split by 0.54
+millinats in KL; at a ceiling of 64, both allocations perform
+nearly identically and preserve almost the entire full-rank gain.

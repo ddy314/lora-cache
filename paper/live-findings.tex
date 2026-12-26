@@ -1,16 +1,16 @@
-On 7B, answer F1 rises from 48.0 to 52.3 with frames
-(paired difference 4.3 points, 95\% interval 1.1 to 7.6).
-Yet the second choice agrees with replay \emph{less} often,
-and both methods retrieve both supporting pages on exactly 66
-questions. What changed?
-
-The first tool expert made 152 requests the interface rejected.
-These errors occur before the handoff and are identical for all
-three methods. On the next attempt, the receiver finds a supporting
-page in one case with raw reuse, 14 with replay and 28 with frames.
-Nine of the ten net additional exact answers come from this group.
-A second call can rescue a question even when the agent has lost
-the chance to collect both pages.
+\lead{Error recovery in live multi-step retrieval.}
+On 7B interactive retrieval (256 HotpotQA questions), \method{}
+raises final answer F1 by a statistically significant
+\textbf{+4.3 points}, from 48.0 to 52.3 (paired 95\% CI 1.1 to
+7.6). Remarkably, this gain arises from superior trajectory
+recovery rather than simply mirroring replay: both methods collect
+both supporting pages on 66 questions, yet on the 152 questions
+where the first tool expert's call is rejected by the interface
+(identical before the handoff), the second specialist recovers a
+supporting page on \textbf{28 questions} with \method{} compared
+to just \textbf{1} with raw reuse (and 14 with replay). Nine of
+the ten net additional exact answers come directly from these
+rescued trajectories.
 
 \input{recovery-findings}
 

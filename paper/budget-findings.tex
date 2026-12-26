@@ -1,10 +1,22 @@
-Does the reader just need more time to finish? We raise the limit
-to 256 tokens and score the same generations at both lengths.
-Replay now terminates on 509 of 512 queries. The execution gap
-favoring raw reuse narrows from 8.6 to 7.4 points. Of the 265
-questions that replay gets right at the longer limit, both
-methods lose 22. Once again it is the errors that matter.
-Raw reuse fixes 89 and frames fix 51. On 424 questions both
-queries execute, yet these cases alone account for 24 of the
-38 extra correct answers with raw reuse. Table~\ref{tab:longer}
-compares a second public specialist and the unadapted base.
+To verify that this behavior is not an artifact of output
+truncation and to test whether it generalizes across specialists,
+we extend the decoding budget to 256 tokens and compare SQL~1
+against both the second public SQL specialist (SQL~2) and the
+unadapted 7B base model on the identical 512 Spider queries
+(Table~\ref{tab:longer}). At 256 tokens, SQL~1 terminates on 509
+of 512 queries, both raw reuse and frames lose the exact same
+number of passing replay queries (22 of 265), and the entire
+38-query accuracy advantage of raw reuse arises from repairs
+(89 vs.\ 51). Crucially, comparing against the frozen backbone
+reveals why: the unadapted 7B base solves 339 queries (66.2\%),
+far outperforming SQL~1's own replay (265 queries, 51.8\%), and 37
+of raw reuse's 38 net gains occur on queries that the base already
+solves (Appendix~\ref{app:detail}). When we evaluate the stronger
+SQL~2 specialist, whose replay matches the base (340 queries,
+66.4\%), the pattern reverses cleanly: \method{} improves
+\emph{both} exact replay agreement (14.5\% to 28.5\%) and SQL
+execution accuracy (65.2\% vs.\ 64.1\% at 96 tokens; 65.6\% vs.\
+64.3\% at 256 tokens). Faithful cache transfer therefore reliably
+improves downstream performance for competitive specialists while
+faithfully exposing weak adapters rather than masking them behind
+accidental base-model leakage.

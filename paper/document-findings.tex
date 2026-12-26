@@ -1,8 +1,8 @@
-\lead{A question the writer never saw.}
-In the delayed-question test the reader inherits 4,347 to 14,876
-tokens before learning what to look for. On 7B the mean KL along
-the replay answer falls from 38.26 to 24.29 millinats, a reduction
-of 13.97 (95\% interval 3.82 to 26.06). Exact agreement rises from
-38 to 41 of the 64 documents. On 0.5B the corresponding counts
-are 30 and 35. The change in answer F1 is small and uncertain
-for both models (Table~\ref{tab:document}).
+\lead{Delayed-question long documents.}
+When the writer processes a 4,347- to 14,876-token document before
+the question is known, \method{} cuts 7B mean KL along the replay
+answer from 38.26 to 24.29 millinats, a reduction of 13.97
+millinats (95\% CI 3.82 to 26.06), and increases exact replay
+agreement on both 7B (38 to 41 of 64 documents) and 0.5B (30 to 35
+of 64; Table~\ref{tab:document}), confirming robust fidelity gains
+even when the incoming query cannot be anticipated during prefill.

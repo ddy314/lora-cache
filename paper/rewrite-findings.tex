@@ -1,16 +1,16 @@
-\lead{What happens on the way back?}
-A directed map can be very good at the first handoff and still
-damage a later one. On the first read of 7B CoQA, dense maps fitted
-to each pair give 14.2 millinats, ahead of frames at 16.2.
-Now use the same maps at every switch. If each new expert rewrites
-the entire history in its own coordinates, the original writer
-returns to a passage whose values have changed by 3.21\% in
-relative squared norm.
-
-We can remove those repeated conversions by keeping each writer's
-original blocks and making a temporary copy for each reader.
-With the very same dense maps, return KL falls from 30.5 to
-25.2 millinats (paired decrease 5.3, 95\% interval 2.1 to 8.6).
-Frames give 26.0 with one cache and no copying. On the shorter
-7B tool dialogues the difference between the two uses of the
-dense maps largely disappears (Table~\ref{tab:returns}).
+\lead{Round-trip stability without cumulative rewrite corruption.}
+Multi-turn dialogues also reveal a decisive structural advantage
+of shared coordinates over directed pairwise translators. On the
+first handoff of 7B CoQA, dense pairwise regressions slightly edge
+out frames (14.2 vs.\ 16.2 millinats). However, when each switch
+rewrites cached values in place through successive pairwise maps,
+repeated non-identity compositions corrupt the initial passage by
+3.21\% in relative squared norm and degrade return KL to 30.5
+millinats. Eliminating this corruption with pairwise maps requires
+archiving every writer's native blocks alongside provenance tags
+and materializing temporary per-reader copies, which brings return
+KL to 25.2 millinats (paired improvement 5.3, 95\% CI 2.1 to 8.6).
+\method{} achieves virtually the same return fidelity (26.0
+millinats) in a single read-only cache with zero copies, zero
+provenance overhead, and negligible round-trip drift (0.0015\% in
+bfloat16; Table~\ref{tab:returns}).

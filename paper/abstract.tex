@@ -1,24 +1,43 @@
-An agent may finish reading a long document before it knows
-which expert will answer the next question. Can that expert take
-over the existing key--value cache? For LoRA adapters on a shared
-language model we introduce \emph{value frames}. Each writer stores values
-in shared coordinates. Each reader translates just the weighted
-sum returned by attention, even when many experts contributed.
-Switching leaves all past entries untouched.
-We characterize the minimum width for exact reads under arbitrary
-attention weights. Two LoRA banks can require 64 and 96 coordinates
-per head even when all corresponding linear combinations of their
-projections have identical singular values throughout a least-squares
-training run. For existing adapters we fit each frame independently
-against the base on unlabeled text.
-Across 6,144 handoffs on four backbones, frames reduce mean
-next-token KL divergence from a fresh run of the reader by
-\KLgap\% relative to direct reuse. Exact answer agreement rises
-from \rawMatch\% to \frameMatch\%. Changing only the first writer
-shows that the gain is larger when the reader inherits the opening
-passage. Closer agreement can also preserve mistakes, as we find
-on SQL. For an \peftTokens-token document and a 7B model on one L4,
-compiling the frames into standard PEFT adapters cuts median time
-from handoff to first token from \peftReplay{} to \peftFrame{}\,ms.
-Including the initial read and 16 output tokens, the speedup is
-\peftTotalRatio{}$\times$.
+Multi-agent workflows frequently route a long context from one
+LoRA specialist to another without knowing in advance which expert
+will take over. Recomputing the prefix for each incoming adapter
+incurs full prefill latency, whereas directly reusing another
+expert's key--value (KV) cache degrades prediction fidelity. We
+introduce \emph{value frames}, per-expert invertible affine
+coordinate transformations that unify all adapters under one
+ordinary, read-only KV cache. Each writer stores values in shared
+coordinates, and each reader decodes only the single weighted sum
+returned by attention per query head, regardless of how many
+experts contributed to the prefix. Switching experts touches zero
+cached slots, preserves exact single-expert equivalence and
+round-trip identity, and admits new experts independently in
+$O(1)$ calibration against the frozen base.
+
+Theoretically, we prove that the minimum shared cache width under
+arbitrary attention weights equals the affine hull dimension of
+the stacked expert values, forcing every exact native-width
+solution to take the form of affine value frames and yielding
+quantitative lower bounds even for nonlinear decoders. We further
+uncover a sharp spectral-blindness phenomenon: two LoRA banks can
+exhibit identical singular spectra for every linear combination of
+their projections at every step of simultaneous gradient descent
+yet require widths of 64 and 96 per head, with a tight maximum gap
+of $R-\mathbf{1}_{\{\text{some }r_i\text{ odd}\}}$ for unequal
+ranks summing to $R\le d$. For pretrained adapters, we derive a
+closed-form reduced-rank ridge estimator that calibrates both
+transfer directions jointly on unlabeled attention readouts.
+
+Across 6,144 handoffs spanning four backbones and 14 adapters
+(including five third-party 7B checkpoints), value frames cut mean
+next-token KL divergence from full replay by \KLgap\% relative to
+raw reuse (95\% CI \KLinterval; improving \improvedPairs/\totalPairs{}
+ordered pairs and \betterPrompts\% of prompts), raise exact
+complete-answer agreement from \rawMatch\% to \frameMatch\%
+(+\extraMatches{} exact matches), and outperform both last-32
+recomputation (\vsTail\%) and token-level fitting (\vsToken\%).
+Compiled directly into unmodified PEFT adapters with zero custom
+kernels, value frames accelerate 7B handoff time-to-first-token on
+one L4 by \peftRatio$\times$ (\peftReplay{} to \peftFrame{}\,ms on
+an \peftTokens-token document; \peftTotalRatio$\times$ end-to-end)
+and by \longRatio$\times$ at 16,384 tokens (\longReplay{} to
+\longFrame{}\,ms).

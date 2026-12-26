@@ -1,55 +1,119 @@
 \section{Introduction}
 
-An assistant has just read a long report when the user asks,
-“How many orders in our database meet those conditions?”
-A SQL specialist needs the conditions buried in the report.
-The assistant will need the result of the query when it takes
-the conversation back. How many times should the system have
-to read the report?
+Multi-agent language systems routinely compose specialized experts
+over a shared, growing conversation. A document analyst ingests a
+long report before the user asks a database question; a SQL
+specialist takes over to query against conditions buried in that
+report; and the analyst later resumes the conversation with the
+query result in hand. At the application layer, agent frameworks
+pass conversation transcripts seamlessly across roles
+\citep{handoffdocs}. At the serving layer, however, that
+conversation resides in the cached keys and values (KV cache) at
+every transformer layer. When specialists are implemented as
+low-rank adapters (LoRAs) on a shared backbone, switching adapters
+alters only a small fraction of parameters yet changes the
+coordinate system of every cached state. Production engines such
+as vLLM therefore hash adapter identity into each prefix block
+\citep{vllmhash}, forcing full prefix recomputation on every
+handoff. Conversely, feeding one adapter's raw cache directly to
+another degrades prediction fidelity and alters downstream
+behavior \citep{lragent,rajput}.
 
-At the application level a handoff can pass on the conversation
-history, as in the OpenAI Agents SDK \citep{handoffdocs}.
-At the inference level that history also lives in the keys and
-values cached at every layer. Suppose the specialists are low-rank
-adapters (LoRAs) on one language model. Switching adapters changes
-only a fraction of the weights, but the cached states reflect the
-expert that was active when each token arrived. In vLLM, for
-example, adapter identity enters the hash of a prefix block
-\citep{vllmhash}. Passing another adapter's cache straight through
-can change what the next expert does \citep{lragent,rajput}.
+Existing strategies avoid full replay by relaxing one of three
+operational requirements. Pre-computing per-reader representations
+\citep{precache} requires knowing all future experts at write time
+and scales memory or write compute with the candidate pool; it
+cannot serve an expert routed dynamically or installed after the
+document was read. Pairwise cache translators require $O(m^2)$
+calibrations across $m$ experts and either rewrite every cached
+token on each switch or maintain separate writer archives. Storing
+a single base-model cache avoids adapter coupling, but performs
+poorly whenever a specialist diverges substantially from the
+backbone.
 
-A server could prepare private state for every potential reader
-\citep{precache}. Yet the first assistant may have no idea which
-expert the user will need. The next expert could even be installed
-after the report was read. We ask whether the entire conversation
-can live in one ordinary key--value (KV) cache. Each token should
-occupy one slot. Each writer should need only its own adapter.
-A switch should leave every occupied slot untouched.
+We address a clean systems and theoretical question:
+\emph{can an arbitrary sequence of fixed LoRA experts read and
+write a single standard KV cache, occupying one slot per token,
+touching zero past entries on any switch, and onboarding new
+experts independently without retraining?}
 
-A shared space can reduce the number of translation maps between
-models \citep{dery}. Our observation concerns \emph{where} the
-translation can take place. Each expert converts its values on
-the way into the cache. On the way out, attention still scans the
-visible history, but the reader needs to convert just one weighted
-sum per head. An affine map commutes with this sum, regardless of
-who wrote the contributing rows. We call these maps \method.
-An expert uses the same coordinates each time it returns and can
-learn them independently against the frozen backbone.
+\lead{Core insight: translating across the pooling boundary.}
+While a shared latent space can factorize many-to-many
+communication between models \citep{dery}, the decisive lever for
+attention-based serving is \emph{where} translation occurs. In
+\method{}, each expert carries a per-head invertible affine
+coordinate map $T_a(z)=zM_a+b_a$. On write, the active expert
+encodes its native values into shared coordinates and writes
+ordinary keys. On read, attention executes unchanged over the
+mixed-writer history, and the receiving expert applies $T_a$ once
+to the resulting weighted sum per query head. Because an affine
+map commutes with every convex combination, one post-pooling
+operation simultaneously translates all contributing rows from
+their original writers into the reader's native space without
+tracking writer provenance or modifying past cache pages. Every
+expert reads its own prior tokens through the exact identity, and
+new experts calibrate independently against the frozen backbone
+using unlabeled text.
 
-When can one read recover everything the experts need? The answer
-depends on the joint span of the requested values. We construct
-two LoRA banks with identical singular spectra for every mixture
-of their projections throughout a factored training problem.
-Only one fits in the original cache. We measure the corresponding
-loss of information on four language models. This motivates
-fitting what reaches a query, where errors on individual values
-can cancel.
+\lead{Contributions.}
+We combine exact algebraic design, fundamental geometric and
+spectral limits, closed-form readout calibration, and end-to-end
+systems validation:
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+\item \textbf{Zero-rewrite shared KV cache and native PEFT compilation (Sections~\ref{sec:coordinates} and~\ref{sec:serving}).}
+  We formulate \method{} and prove exact equivalence to a virtual
+  pairwise-translated cache across arbitrary multi-writer
+  histories, with exact single-expert and round-trip identities
+  (Proposition~\ref{prop:implementation}). We further show how to
+  compile frames directly into standard LoRA weights with tight
+  rank bounds (Appendix~\ref{app:compile}) and exact dynamic
+  programming for rank-capped allocation
+  (Appendix~\ref{app:menu}), enabling unmodified PEFT serving with
+  zero custom hooks.
+\item \textbf{Minimum width, spectral blindness, and group rank budgets (Section~\ref{sec:width} and Appendices~\ref{app:exact}--\ref{app:spectra}).}
+  We prove that the minimum shared cache width for exact reads
+  under arbitrary attention weights is the affine hull dimension
+  of the stacked target values (Theorem~\ref{thm:width}),
+  establishing that affine value frames are the \emph{unique}
+  exact native-width solution up to basis change and deriving
+  quantitative lower bounds for arbitrary nonlinear decoders
+  (including a fixed-length Borsuk--Ulam obstruction). Using
+  Radon--Hurwitz skew-orthogonal designs, we prove that two LoRA
+  banks can share identical singular spectra for every linear
+  mixture throughout simultaneous gradient descent yet require
+  minimum widths $d$ and $d+mr$ (Theorem~\ref{thm:spectra}), with
+  a sharp maximum gap $R-\mathbf{1}_{\{\text{some }r_i\text{ odd}\}}$
+  for unequal ranks summing to $R\le d$ (Theorem~\ref{thm:parity}).
+  We also establish the exact rank budget law $h-\lfloor h/s\rfloor$
+  for $s$-expert coordinate sharing (Theorem~\ref{thm:capacity}).
+\item \textbf{Closed-form bidirectional readout calibration and sharp error envelopes (Section~\ref{sec:fit} and Appendix~\ref{app:bounds}).}
+  Motivated by deeper-layer activation divergence, we fit frames
+  to what attention actually reads rather than isolated token
+  values. A simple right-multiplication symmetrizes both transfer
+  directions (expert-reads-base and base-reads-expert) into a
+  single prefix-mass-weighted linear objective solved in closed
+  form via reduced-rank ridge regression
+  (Proposition~\ref{prop:rrr}). We also prove a tight closed-form
+  foreign-mass error envelope (Theorem~\ref{thm:envelope}) that
+  predicts when handoff corrections matter most.
+\item \textbf{Multi-backbone empirical and serving validation (Sections~\ref{sec:experiments} and~\ref{sec:serving}).}
+  Across four backbones (0.5B to 7B), 14 adapters (including five
+  independent public 7B checkpoints), and 6,144 handoffs on tool
+  use, SQL, and reading, \method{} reduces mean next-token KL from
+  replay by \KLgap\% relative to raw reuse (95\% CI \KLinterval),
+  improves \improvedPairs/\totalPairs{} ordered pairs and
+  \betterPrompts\% of prompts, raises exact complete-answer
+  agreement from \rawMatch\% to \frameMatch\% (+\extraMatches{}
+  matches), and outperforms last-32 recomputation (\vsTail\%),
+  token-level fitting (\vsToken\%), and base-cache controls.
+  Paired multi-turn interventions confirm our ownership-asymmetry
+  prediction and demonstrate round-trip stability without the
+  cumulative corruption of in-place pairwise rewriting; live
+  multi-step retrieval shows $+4.3$ F1 gains on 7B; and compiled
+  PEFT serving delivers \peftRatio$\times$ handoff speedup on an
+  \peftTokens-token document (\longRatio$\times$ at 16,384 tokens)
+  on a single NVIDIA L4.
+\end{enumerate}
 
-The opening example suggests a test. Keep the report, the
-questions and the sequence of later experts fixed. Change only
-who first read the report. Across two dialogue tasks and two
-models the benefit of shared coordinates grows when the reader
-inherits the passage. When the experts choose their own actions,
-a change of cache can even change which evidence they retrieve.
-We provide the implementation and measurements at
-\url{https://github.com/ddy314/lora-cache}.
+Code, compact evaluation records, and full reproduction scripts
+are publicly available at \url{https://github.com/ddy314/lora-cache}.

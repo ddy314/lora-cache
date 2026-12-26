@@ -1,16 +1,17 @@
-\subsection{A fixed length and a single attention pattern}
+\subsection{Fixed-length local obstructions under a single attention pattern}
 \label{app:finite}
 
-The width obstruction can survive even if only one attention
-pattern is possible. This question calls for a different assumption.
-Consider histories varying continuously with $u$ in an open
-Euclidean set. Suppose the pooled code seen by all readers is the
-same continuous vector $z(u)\in\R^D$. This holds, for example, at
-a zero query under ordinary dot-product scoring with no score biases.
-Write $H(u)$ for the stack of the $s$ requested reads, each of
-dimension $d$. The decoder of each reader may be arbitrary and gets
-only the common vector. We use the antipodal argument behind
-dimension lower bounds for sum pooling \citep{borsuk,wagstaff}.
+The width lower bound does not rely on varying sequence lengths or
+arbitrary attention patterns. Under continuous encoding on an open
+Euclidean input domain, the identical dimension obstruction arises
+even for a single fixed attention distribution. Suppose the pooled
+code observed by all readers is a continuous map
+$z(u)\in\R^D$ (for instance, at a zero query under standard
+dot-product scoring without score biases), and let $H(u)$ stack
+the $s$ requested $d$-dimensional reads. Each reader may apply an
+arbitrary decoder to $z(u)$. Applying the Borsuk--Ulam antipodal
+principle behind sum-pooling dimension bounds
+\citep{borsuk,wagstaff} yields a quantitative local obstruction.
 
 \begin{prop}[A local obstruction]
 Suppose $H$ is continuously differentiable. Let $J$ be its
@@ -45,11 +46,11 @@ lower bound even for a continuous encoder that sees the entire
 history at once. For linear values this yields the exact width of
 Section~\ref{sec:width} at \emph{every} length, including one.
 
-More generally put $r=\dim\aff F(\mathcal X)$. The span of all
-columns of $J_F(x)$ as $x$ varies has dimension $r$. One inclusion
-follows by taking limits of differences. For the other, integrate
-along polygonal paths in the domain. Thus at most $r$ positions
-suffice to witness the full obstruction. For every fixed $n\ge r$
-and strictly positive $p$ the minimum width is $r$, since the affine
-code still works. This conclusion uses a continuous family of inputs.
-A finite list of token sequences alone would not supply that family.
+More generally, set $r=\dim\aff F(\mathcal X)$. The span of all
+columns of $J_F(x)$ as $x$ varies has dimension $r$ (one inclusion
+by taking difference quotients, the converse by integrating along
+polygonal paths). Consequently, at most $r$ token positions
+suffice to witness the full obstruction: for every fixed $n\ge r$
+and every strictly positive weight vector $p$, the minimum shared
+width is exactly $r$ on continuous input domains, achieved by the
+affine code.

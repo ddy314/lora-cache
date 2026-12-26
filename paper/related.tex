@@ -1,58 +1,62 @@
 \section{Related work}
 
-\lead{Shared histories for agents.}
-Activated LoRA trains an adapter to take effect after an invocation,
-so earlier tokens can share the base cache \citep{alora}. LRAgent
-and ForkKV separate a shared component from adapter-specific state
-\citep{lragent,forkkv}. PReCache precomputes low-rank components and
-studies the benefit of an adapter-free pass \citep{precache}. Direct
-base reuse can already be competitive on some tasks \citep{rajput}.
-Our setting fixes the existing experts and admits new ones without
-adding per-expert history. Exact migration is possible for restricted
-updates, for example with frozen lower layers and fixed down-projections
-\citep{livelora}. CacheReforge studies how much of a stale cache to
-recompute after an update \citep{cachereforge}. Systems can also
-share output blocks collectively across simultaneous agents
-\citep{tokendance} or schedule cache migration between separate
-devices \citep{migrate}. Here a single conversation passes through
-several specialists on the same device.
+\lead{Multi-LoRA and multi-agent KV cache sharing.}
+Several approaches enable KV reuse by altering how adapters are
+trained or by storing extra per-expert state. Activated LoRA
+\citep{alora} trains adapters to activate only after an
+invocation token so that earlier tokens share the base cache;
+LiveLoRA \citep{livelora} achieves exact migration by restricting
+adapter updates to upper layers with fixed down-projections; and
+LRAgent \citep{lragent}, ForkKV \citep{forkkv}, and PReCache
+\citep{precache} decompose or precompute adapter-specific low-rank
+cache components alongside shared state. Direct reuse of a frozen
+base cache has also been examined \citep{rajput}, while
+CacheReforge \citep{cachereforge} selects stale prefix segments
+to recompute after weight updates, TokenDance \citep{tokendance}
+shares collective output blocks across concurrent agents, and
+cross-device systems optimize cache migration schedules
+\citep{migrate}. In contrast, \method{} operates on arbitrary
+\emph{fixed, pretrained} LoRA experts, keeps exactly one KV slot
+per token without per-expert side caches, requires no knowledge
+of future readers at write time, and compiles directly into
+standard PEFT adapters.
 
-\lead{Transferring a cache.}
-DroidSpeak identifies layers to recompute across fine-tuned models
-\citep{droidspeak}. Closed-form mappers learn linear relations between
-the source and target states \citep{cfm}. KV-Lingo fits a linear
-translator for each model pair by distilling the target's predictions
-and applies it to each cached token \citep{kvlingo}. Translation
-can even cross model families with different tokenizers
-\citep{universal,heterofold}. The closest calibration
-method is CacheBridge \citep{qu2026cachebridge}. It fits directed
-value maps using the receiver's attention outputs and the mass assigned
-to the transferred prefix. Its system also maps keys and handles
-different architectures. We share the readout objective. The new
-constraint here is that a single invertible map per expert must handle
-both directions, and that their compositions must work for an unknown
-mixture of writers in one attention call. ATTUNER adjusts queries to
-reuse independently encoded artifacts in a new context \citep{attuner}.
-We study a change in the network reading a fixed history.
-\citet{pact} find that a trained bridge can improve task scores
-even with an uninformative sender. Our SQL results illustrate a
-related ambiguity for fixed adapters. A higher task score can
-accompany a less faithful transfer.
+\lead{Cross-model and cross-adapter cache translation.}
+DroidSpeak \citep{droidspeak} identifies selective layers to
+recompute across fine-tuned variants, while closed-form mappers
+\citep{cfm}, KV-Lingo \citep{kvlingo}, and cross-family
+translators \citep{universal,heterofold} learn directed mappings
+applied to cached tokens, even across distinct tokenizers.
+ATTUNER \citep{attuner} adapts queries to reuse independently
+encoded context artifacts. Closest in calibration objective is
+CacheBridge \citep{qu2026cachebridge}, which fits directed value
+(and key) maps against attention readouts weighted by prefix
+mass. \method{} advances this line in three directions:
+(i) a single invertible map per expert serves both forward and
+reverse transfers jointly via a symmetrized closed-form ridge
+estimator, eliminating $O(m^2)$ pairwise fitting; (ii)
+post-pooling decoding handles arbitrary unknown mixtures of
+writers in one operation without touching cached rows, avoiding
+the cumulative round-trip drift of in-place pairwise rewriting;
+and (iii) we establish exact geometric width, spectral-blindness,
+and group rank-budget limits. Related to our SQL findings,
+\citet{pact} observe that cross-model bridges can boost task
+scores even with weak senders; our controlled SQL~1 versus SQL~2
+comparison pins down the mechanism for fixed adapters by
+separating faithful transfer from accidental base-model recovery.
 
-\lead{Many-to-many communication.}
-\citet{dery} learn a common latent representation and model-specific
-adapters to reconstruct each layer's cache. \citet{geist} use one
-network to translate hidden states among several families. A mixture
-of translators can also route individual tokens between models
-\citep{mot}. These approaches address a broader range of models.
-Here the shared rows themselves must remain valid inputs to ordinary
-attention. This permits translation after pooling and forces affine
-decoding under the exactness requirements of Section~\ref{sec:width}.
-
-\lead{Symmetries of attention.}
-Invertible changes of value basis can be absorbed by output projections
-\citep{gauge}. Codec-Gauge uses this freedom to improve cache
-compression \citep{codecgauge}. The symmetry explains why an expert
-can read its own values exactly after a change of basis. Our question
-concerns the relative coordinates of \emph{different} experts and
-the information lost when a pooled vector must serve them all.
+\lead{Shared latent spaces and attention gauge symmetries.}
+Shared latent spaces have been proposed to reduce pairwise
+translators across model families \citep{dery,geist,mot},
+typically reconstructing full layer caches via learned networks.
+Our setting constrains the shared representation to remain a
+valid native-width KV cache consumed directly by standard
+attention; Theorem~\ref{thm:width} proves that this constraint
+uniquely forces affine post-pooling decoding. Finally, invertible
+value-basis symmetries absorbed into output projections have been
+studied structurally \citep{gauge} and leveraged for single-model
+KV compression in Codec-Gauge \citep{codecgauge}. While gauge
+symmetry explains why a single expert can change its own basis
+losslessly, \method{} characterizes the \emph{relative}
+coordinate geometry across multiple experts and the exact
+information limits when one pooled vector must serve them all.

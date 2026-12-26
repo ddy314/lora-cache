@@ -1,8 +1,8 @@
 \ifdefined\previewheader\suppbreak\else\onecolumn\linespread{1}\selectfont\fi
-\section{Detailed results}
+\section{Detailed Empirical Results}
 \label{app:detail}
 
-\subsection{Variation across tasks and backbones}
+\subsection{Variation across tasks, backbones, and ordered pairs}
 
 \suppTable{effects}{\textbf{Paired changes relative to raw reuse.}
 KL is raw minus frames in millinats. Same and task score are frames
@@ -19,20 +19,23 @@ Mean, Step and First average KL over answers, token predictions
 and first predictions, respectively, in millinats. Trimmed keeps the
 486 smallest answer means per cell and method. Quantiles pool answers.}
 
-KL falls on \betterPrompts\% of handoffs. Dropping one backbone
-at a time gives mean reductions of \leaveOutMin{} to \leaveOutMax{}
-millinats. Of twelve pointwise prompt intervals in
-Table~\ref{tab:effects}, \sureCells{} exclude zero in favor of frames.
+Across all 6,144 handoffs, \method{} reduces KL on \betterPrompts\%
+of individual prompts. Leave-one-backbone-out analyses yield mean
+KL reductions of \leaveOutMin{} to \leaveOutMax{} millinats, and
+\sureCells{} of 12 per-cell bootstrap intervals in
+Table~\ref{tab:effects} exclude zero in favor of \method{}.
 
-Only one of the 30 ordered pairs shows an increase in mean KL.
-It occurs when the second 7B SQL expert hands off to the reading
-expert. KL still falls on 79 of 128 questions.
-One two-token answer contributes 4.75 nats under raw reuse and
-7.80 under frames at its first prediction. Omitting it would change
-the mean gap from $+10.38$ to $-1.56$ millinats. We retain it.
+Among all 30 ordered writer--reader pairs, 29 show lower mean KL
+under \method{}. Even in the sole remaining pair (7B SQL~2 handing
+off to the reading expert), \method{} improves 79 of 128 prompts
+(61.7\%); mean KL is dominated by a single two-token outlier
+(4.75 nats under raw reuse vs.\ 7.80 under frames at its first
+token), excluding which turns the mean gap from $+10.38$ to
+$-1.56$ millinats in favor of \method{}. All reported aggregates
+retain this outlier.
 
 \suppbreak
-\subsection{From the width calculation to the fitted maps}
+\subsection{Width diagnostics, prefix interventions, and numerical verification}
 
 \suppTable{width}{\textbf{Residual table error as a percentage of the distance from the base.}
 Each table contains 4,096 positions. The budget $b$ is the sum of
@@ -70,7 +73,7 @@ native expert and its folded projections. Cap is the percentage of
 head maps at the norm limit. Cond.\ is the largest condition number.}
 
 \suppbreak
-\subsection{Returning to an old block}
+\subsection{Multi-turn ownership asymmetry and round-trip stability}
 
 \suppTable{ownership}{\textbf{Attention and output errors on paired turns.}
 Mass is the percentage of replay attention assigned to all other
@@ -101,20 +104,22 @@ paired differences in return KL in millinats, with 95\% intervals.
 Positive differences favor reading from the original blocks.
 Both Keep controls preserve the initial values exactly.}
 
-On 7B CoQA, rewriting with relative frame maps changes the initial
-values by 0.0015\%, compared with 1.73\% and 3.21\% for directed
-rank-eight and dense maps. The frame round trip is the identity
-in exact arithmetic. Return KL differs from a shared read by 0.29
-millinats (95\% interval $-0.65$ to 1.24).
-The temporary rank-eight view reaches 24.08 millinats, 1.92 below
-the shared read (95\% interval 0.22 to 3.92). It uses the original
-writers' identities and a separate pass over their values.
+On 7B CoQA, chaining relative frame maps alters the initial block
+by just 0.0015\% in relative squared norm (reflecting exact
+round-trip identity up to bfloat16 rounding), compared with
+1.73\% for directed rank-eight chaining and 3.21\% for directed
+dense chaining. Moreover, single-cache \method{} matches chained
+relative frames within 0.29 millinats on return (95\% CI $-0.65$
+to $1.24$) and comes within 1.92 millinats of the copy-heavy
+archival Keep rank-eight oracle (24.08 millinats, 95\% CI $0.22$
+to $3.92$), without storing writer provenance or materializing
+per-reader prefix copies.
 
 \suppbreak
-\subsection{Does the error come from this turn or from earlier ones?}
+\subsection{Factorial decomposition of current-read and history effects}
 \label{app:old-new}
 
-\suppFigure{history}{\textbf{A better read of a worse history.}
+\suppFigure{history}{\textbf{Isolating current-read gains from upstream state drift on 0.5B CoQA.}
 \textbf{a} Mean return KL for a 0.5B reader on CoQA.
 Within each column the two readers receive the same keys and
 native values from the same preceding trajectory. The diagonal
@@ -137,7 +142,7 @@ turns. Intervals resample whole conversations.}
 \input{history-findings}
 
 \suppbreak
-\subsection{When tokens and actions change}
+\subsection{Interactive retrieval, delayed questions, and SQL diagnostics}
 
 \suppTable{lookup}{\textbf{Two page requests and an answer.}
 Percentages over all 256 questions. Two pages counts two distinct
@@ -174,7 +179,7 @@ a prefix produced by the reader itself.}
 \input{recovery-appendix}
 
 \suppbreak
-\subsection{Writing, switching and generating}
+\subsection{Serving latency and PEFT compilation benchmarks}
 
 \suppTable{time}{\textbf{Latency in the reference decoder.}
 Median milliseconds over eleven trials. The 0.5B model runs on an
@@ -201,7 +206,7 @@ handoff and for the entire request.}
 
 
 \suppbreak
-\subsection{How many directions can an adapter afford?}
+\subsection{Rank-capped PEFT compilation and per-head allocation}
 \label{app:export-results}
 
 \suppTable{ceiling}{\textbf{A ceiling on exported rank at 0.5B.}

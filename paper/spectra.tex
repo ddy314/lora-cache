@@ -1,4 +1,4 @@
-\section{Identical spectra throughout training}
+\section{Spectral Blindness Constructions and Parity Bounds}
 \label{app:spectra}
 
 \subsection{Skew orthogonal directions}
@@ -97,13 +97,14 @@ with a Gaussian initial factor. The latter check also works with
 $I_r,Q_1,\dots,Q_{m-1}$, since only \eqref{eq:design} is needed.
 The accompanying program uses this choice.
 
-\subsection{The usual zero output factor}
+\subsection{Standard zero-output LoRA initialization}
 
-The construction also works with the two factors initialized in the
-order commonly used by LoRA libraries. For the row product
-$x A_i C_i^\top$, take $C_i=0$ and the \emph{same} nonzero input
-factor $A_i$ in both banks and for every expert. We show that the
-gap can persist at every step from the second onward.
+The spectral-blindness construction extends directly to the exact
+initialization scheme used in standard LoRA libraries: for the row
+product $x A_i C_i^\top$, initialize the output factor to $C_i=0$
+and share the \emph{same} nonzero input factor $A_i$ across both
+banks and all experts. The maximal width gap then emerges at
+step~2 and persists at every subsequent gradient step.
 
 Assume $d\ge 2r$ and use the $U_i$ of the first construction.
 Take $R$ to select the next $r$ columns of $I_d$ after $V$.
@@ -164,12 +165,12 @@ Gram polynomial at every step through step 64. These are
 constructions for a factored quadratic. Our language model
 experiments use the training procedure of Appendix~\ref{app:models}.
 
-\subsection{The largest gap for unequal ranks}
+\subsection{Sharp parity-dependent gaps for unequal ranks}
 \label{app:parity}
 
-The maximum possible gap has a simple form when $d$ is large enough
-for disjoint right supports. This regime includes the dimensions of
-all four experimental banks.
+When the head width $d$ accommodates disjoint right supports (the
+regime satisfied by all four experimental backbones), the maximum
+possible spectral ambiguity admits an exact parity formula.
 
 \begin{theorem}[Sharp spectral ambiguity]
 \label{thm:parity}
@@ -249,7 +250,7 @@ give every $W^\top x_i$, since $u\mapsto uy_i^\top+y_i u^\top$
 is injective. The Gram matrix of $[W\ x_1\ \cdots\ x_m]$ is
 therefore fixed, and its rank is the shared width.
 
-\subsection{An upstream rank-one change can fill the whole bank}
+\subsection{Nonlinear upstream amplification under rank-one updates}
 \label{sec:nonlinear}
 
 The same-input linear bound does not describe arbitrary earlier layers.

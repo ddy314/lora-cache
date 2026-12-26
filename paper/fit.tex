@@ -1,38 +1,45 @@
-\section{Fitting frames from what attention reads}
+\section{Bidirectional Readout Calibration}
 \label{sec:fit}
 
-The useful spectrum is that of a regression built from attention
-outputs. A token that is rarely read and a token that receives most
-of the probability mass play different roles. Moreover, changing a
-key can change the weight on an entirely local suffix. A value fit
-can absorb part of this effect even when the keys stay fixed.
+Token-level value matching treats every cached position equally,
+ignoring which tokens queries actually attend to and how key
+shifts redistribute probability mass between the cached prefix
+and the local suffix. Because errors on low-weight tokens cancel
+under attention pooling while high-weight tokens dominate the
+readout, calibrating directly on pooled attention outputs targets
+the exact computation that governs next-token predictions.
 
-\subsection{One frame, two directions}
+\subsection{Symmetrizing two-way readouts in one linear objective}
 
-Use the base and one expert at a time. Both process the same unlabeled
-sequence. Choose a cut and a later query position. At that position
-hold the receiver's native query fixed. Let $P$ denote the prefix
-before the cut and $S$ the visible suffix, including the current token.
-Write $o^\star$ for the receiver's ordinary attention output before
-the output projection. Keep the receiver's suffix, replace its
-prefix keys with the other model's keys, and recompute attention
-weights $p$ over $P\cup S$. Define
+We calibrate each expert independently against the frozen base on
+the same unlabeled text, requiring no paired data with other
+experts. Fix a prefix cut and a query position in the suffix,
+holding the receiver's native query fixed. Let $P$ denote the
+prefix before the cut and $S$ the visible suffix including the
+current token. Write $o^\star$ for the receiver's native replay
+attention output (before the output projection). Replacing only
+the receiver's prefix keys with the writer's keys and recomputing
+attention weights $p$ over $P\cup S$, define
 \begin{align}
  z &= \sum_{i\in P}p_i v_i^{\rm other},&
  m &= \sum_{i\in P}p_i, \nonumber\\
  u &= o^\star-\sum_{i\in S}p_i v_i^{\rm recv}.
  \label{eq:reads}
 \end{align}
-The history must supply $u$. In general this differs from the
-receiver's old prefix contribution, because the new keys can change
-the mass on $S$. Readout calibration of a directed cache mapper uses
-this linear structure \citep{qu2026cachebridge}. Here a single
-invertible map must also serve the opposite direction.
+Here $u$ is the exact prefix contribution needed to reproduce
+$o^\star$, automatically absorbing any shift in suffix mass
+caused by mismatched prefix keys. While directed readout
+regression exploits this structure for one fixed sender--receiver
+pair \citep{qu2026cachebridge}, \method{} requires a \emph{single}
+invertible map $T(z)=zM+b$ per expert to serve both transfer
+directions simultaneously.
 
-When the expert reads the base, the prediction error is $zM+mb-u$.
-When the base reads the expert, it is $(z-mb)M^{-1}-u$ with $z,u,m$
-recomputed after swapping roles. Multiply this latter error on the
-right by $-M$. Both rows now have residual $xM+mb-y$, with
+When the expert reads the base, the readout residual is
+$zM+mb-u$. When the base reads the expert, the residual is
+$(z-mb)M^{-1}-u$ (with $z,u,m$ recomputed after swapping roles).
+Right-multiplying the reverse residual by $-M$ eliminates the
+matrix inverse cleanly and places both directions into the exact
+same linear form $xM+mb-y$, with
 \begin{equation}
  (x,y)=
  \begin{cases}
@@ -41,64 +48,78 @@ right by $-M$. Both rows now have residual $xM+mb-y$, with
  \end{cases}
  \label{eq:reverse}
 \end{equation}
-The bias feature is the actual prefix mass $m$. A constant feature
-would apply the same correction even to a query that ignores history.
-The reverse error is measured in expert coordinates. When
-$\|D\|_{\op}\le\rho<1$, its norm in the objective lies between
-$1-\rho$ and $1+\rho$ times its norm in base coordinates.
+Weighting the bias by the actual prefix attention mass $m$
+ensures that queries attending purely to their own suffix ($m=0$)
+receive zero spurious offset. Because the reverse residual is
+weighted by $M$, enforcing $\|D\|_{\op}\le\rho<1$ guarantees that
+its objective norm stays within $[1-\rho,1+\rho]$ of its exact
+base-coordinate norm.
 
-\subsection{The rank budget}
+\subsection{Closed-form reduced-rank ridge estimation}
 
-Stack rows as $X,Y,m$ and absorb square roots of sample weights into
-all three. Our fit uses a rank budget $k$ for the departure from the
-identity,
+Stack the pooled calibration rows into matrices $X,Y$ and mass
+vector $m$, absorbing square roots of sample weights into all
+three. Constraining the deviation from identity $D=M-I$ to rank
+at most $k$ yields the reduced-rank ridge objective
 \begin{equation}
  \min_{\rank D\le k,\, b}\,
  \|XD+mb-(Y-X)\|_F^2+\lambda\|D\|_F^2 .
  \label{eq:fit}
 \end{equation}
-Each KV head pools all its query heads. The two calibration collections
-contribute equally after division by their respective $m^\top m$.
-For $m^\top m>0$, let $P_m=I-mm^\top/(m^\top m)$ and set
+Each KV head pools all of its grouped query heads, balancing the
+two calibration collections equally after normalizing each by
+$m^\top m$. For $m^\top m>0$, define the mass-orthogonal
+projector $P_m=I-mm^\top/(m^\top m)$, lower-triangular Cholesky
+factor $L$, and whitened cross-moment $C$ by
 \begin{align*}
  LL^\top &= X^\top P_m X+\lambda I,\\
  C&= L^{-1} X^\top P_m(Y-X).
 \end{align*}
-Here $L$ is lower triangular and $\lambda>0$.
 
-\begin{prop}[Readout spectrum]
+\begin{prop}[Closed-form readout spectrum]
 \label{prop:rrr}
-Before imposing an inverse safeguard, a minimizer is
+Before applying the inverse safeguard, a global minimizer of
+\eqref{eq:fit} is given in closed form by
 \begin{align}
  D_k &= L^{-\top}[C]_k,\nonumber\\
- b_k &= (m^\top m)^{-1}m^\top(Y-X-XD_k).
+ b_k &= (m^\top m)^{-1}m^\top(Y-X-XD_k),
  \label{eq:solution}
 \end{align}
-The reduction in \eqref{eq:fit} from adding the $k$th direction is
-$\sigma_k(C)^2$.
+where $[C]_k$ denotes the rank-$k$ truncated SVD of $C$. Adding
+the $k$th direction decreases the regularized objective
+\eqref{eq:fit} by exactly $\sigma_k(C)^2$.
 \end{prop}
 
 \begin{proof}
-Minimizing over the intercept projects the residual with $P_m$.
-Completing the square leaves $\|L^\top D-C\|_F^2$ plus a constant.
-Multiplication by $L$ preserves rank. Truncate the singular value
-decomposition of $C$ as in reduced-rank ridge regression
-\citep{mukherjee2011}. Each retained squared singular value removes
-that much residual.
+Optimizing first over the intercept $b$ projects the residual via
+$P_m$. Completing the square reduces \eqref{eq:fit} to
+$\|L^\top D-C\|_F^2$ plus a constant independent of $D$. Because
+$L^\top$ is nonsingular, left multiplication preserves rank, so
+the global optimum is obtained by truncating the SVD of $C$
+\citep{mukherjee2011}. By orthogonality, each retained squared
+singular value $\sigma_k(C)^2$ reduces the objective by that
+exact amount.
 \end{proof}
 
-We take $\lambda$ to be $0.05$ times the mean diagonal of the
-residualized input moment and use $k=8$. To keep the inverse stable,
-scale $D_k$ along its ray so that $\|D\|_{\op}\le0.65$, then refit
-$b$. This last step is the best feasible point on that ray. The
-unconstrained spectral optimum and the deployed fit are thus easy
-to distinguish. Both operations use small per-head matrices, with
-no gradient updates to a backbone or an adapter.
+We set $\lambda$ to $0.05$ times the mean diagonal of
+$X^\top P_m X$ and use $k=8$ uniformly across all models, layers,
+and tasks. To guarantee well-conditioned inverses and bounded
+relative transfer norms, we radially scale $D_k$ only if needed
+so that $\|D\|_{\op}\le 0.65$, then refit $b$ in closed form (the
+exact feasible optimum along that ray). Fitting requires only
+small per-head linear algebra with zero gradient updates to the
+backbone or adapters, completing in under 90 seconds for a 7B
+expert on one L4 (Section~\ref{sec:serving}).
 
-\lead{Why a return can be different.}
-Only values from other writers undergo a nonidentity transfer. A
-reader returning to a long passage it wrote itself may place most of
-its attention there, leaving little room for a correction to help.
-Appendix~\ref{app:bounds} derives a sharp one-head bound in terms of
-the probability mass on foreign rows. We test this prediction by
-changing just the initial writer of a recorded conversation.
+\lead{Theoretical prediction: ownership asymmetry.}
+Under \method{}, only cached rows written by \emph{other} experts
+undergo a non-identity transformation; a reader's own rows pass
+through $T_a\circ T_a^{-1}=I$. Theorem~\ref{thm:envelope} in
+Appendix~\ref{app:bounds} derives a tight closed-form envelope
+for single-head attention error as a function of the attention
+mass $\alpha$ placed on foreign-written rows. The bound predicts
+a sharp asymmetry: frame gains should be largest when a reader
+inherits a heavily attended passage written by another expert,
+and much smaller when the reader returns to a passage it wrote
+itself. We test this prediction directly in
+Section~\ref{sec:owner} via paired initial-writer interventions.
