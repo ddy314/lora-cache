@@ -445,6 +445,54 @@ def verify_documents(data, filename, feature):
             )
 
 
+def check_feedback(m, root):
+    from analysis.feedback import EXTRA, feedback_rows
+
+    config = read(ROOT / "configs/feedback.json")
+    subset = aux(m, root)["feedback"]
+    meta = subset["meta"]
+    assert meta["args"] == dict(count=512, seed=3358, model=m, offset=1024, batch=8)
+    assert meta["own_call_verified"] and meta["prefix_unchanged"]
+    assert meta["neutral"] == "No page text is available."
+    names = roles(m)
+    assert meta["roles"] == [names[0], names[3] if m == "q7" else "base", names[2]]
+    assert all(b["roles"] == meta["roles"] and len(b["rows"]) == 8 for b in subset["batches"])
+    test = list(feedback_rows(m, root))
+    assert len(test) == len({x["id"] for x in test}) == len({x["sha"] for x in test}) == 512
+    assert [[x["id"], x["sha"]] for x in test] == config["cases"]
+    earlier = {u for u, _ in read(ROOT / "configs/common.json")["tasks"]["qa"]}
+    earlier.update(x["id"] for x in lookup_rows(m, root))
+    assert not earlier.intersection(x["id"] for x in test)
+    for x in test:
+        supports = set(x["supports"])
+        assert len(supports) == 2 and min(supports) >= 1 and max(supports) <= 10
+        assert set(x["second"]) == set(BASIC) and set(x["outcomes"]) == set(BASIC + EXTRA)
+        for rec in (x["first"], *x["second"].values()):
+            assert 0 <= rec["choice"] <= 10
+            assert rec["status"] in ("format", "function", "arguments", "title", "accepted")
+            assert (rec["status"] == "accepted") == bool(rec["choice"])
+            assert 1 <= rec["n"] <= 48 and (rec["eos"] or rec["n"] == 48)
+            assert len(rec["digest"]) == len(rec["reply"]) == 64
+        a = x["first"]["choice"]
+        for k, w in x["second"].items():
+            b = w["choice"]
+            assert w["found"] == len({a, b} & supports) and w["pair"] == bool(a and b and a != b)
+        for k, out in x["outcomes"].items():
+            assert 0 <= out["em"] <= out["f1"] <= 1 and out["em"] in (0, 1)
+            assert 1 <= out["n"] <= 32 and (out["eos"] or out["n"] == 32)
+            assert x["prefix"] < out["history"] < 4096 and len(out["digest"]) == 64
+        for base, crossed in (("raw", "raw_on_frame"), ("frame", "frame_on_raw")):
+            assert x["outcomes"][base]["history"] == x["outcomes"][crossed]["history"]
+        for a1 in BASIC:
+            for a2 in BASIC:
+                p, q = x["second"][a1], x["second"][a2]
+                if p["digest"] == q["digest"]:
+                    assert p == q
+                if p["choice"] == q["choice"]:
+                    assert p["reply"] == q["reply"]
+    print(m, "verified disjoint tool panel,", len(test), "complete crossed transcripts.", flush=True)
+
+
 def verify(root=EVIDENCE):
     if not __debug__:
         raise RuntimeError("Run verification without Python optimization")
@@ -456,6 +504,7 @@ def verify(root=EVIDENCE):
             studies(m, root)
             index(m, "ceiling", root)
             redone(m, root)
+            check_feedback(m, root)
     for name in ["long-sql", "long-sql2", "long-base"]:
         index("q7", name, root)
     assert list(x["id"] for x in lookup_rows("q05", root)) == list(

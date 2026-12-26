@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from analysis.feedback import recovery
 from analysis.outcomes import conditional, paired_outcomes
 from analysis.records import AUX, EVIDENCE, METHODS, MODELS, ROOT, TASKS, Study, aux
 from analysis.statistics import direction_profile, full, sensitivity
@@ -135,6 +136,7 @@ def generate(root, dest):
     data, changes = compact(s, summary)
     grades, summary["grade_changes"] = paired_outcomes(s, root)
     summary["conditional"] = dict(prompt=conditional(s), cluster=conditional(s, clustered=True))
+    summary["recovery"] = {m: recovery(m, root) for m in AUX}
     spreadsheet(dest / "outcomes.csv", grades)
     spreadsheet(dest / "cells.csv", data)
     spreadsheet(dest / "contrasts.csv", changes)

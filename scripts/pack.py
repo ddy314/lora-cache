@@ -198,7 +198,8 @@ def pack(model, source, target, primary_only=False):
                     batches_out = [read(f) for f in files]
                     assert sum(len(z["rows"]) for z in batches_out) == info["count"] == 96
                     meta["rewrite"][tag][task] = dict(meta=info, batches=batches_out)
-            meta["lookup"] = batches(path / "lookup")
+            for key in ("lookup", "feedback"):
+                meta[key] = batches(path / key)
             meta["time"] = {p.stem: read(p) for p in sorted((path / "time").glob("*.json"))}
             meta["document"] = [read(p) for p in sorted((path / "document").glob("[01]-*.json"))]
             assert len(meta["document"]) == 64

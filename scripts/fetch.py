@@ -63,6 +63,19 @@ if __name__ == "__main__":
     p = ArgumentParser(description=__doc__)
     p.add_argument("assets", nargs="+", choices=ASSETS)
     p.add_argument("--workers", type=int, default=5)
+    p.add_argument(
+        "--tokenizers-only",
+        action="store_true",
+        help="Only fetch tokenizer.json for each named backbone",
+    )
     a = p.parse_args()
+    if a.tokenizers_only and any("tokenizer.json" not in ASSETS[k]["files"] for k in a.assets):
+        p.error("Choose only backbones for --tokenizers-only")
+    files = [
+        (k, n, f)
+        for k in a.assets
+        for n, f in ASSETS[k]["files"].items()
+        if not a.tokenizers_only or n == "tokenizer.json"
+    ]
     with ThreadPoolExecutor(a.workers) as pool:
-        list(pool.map(get, [(k, n, f) for k in a.assets for n, f in ASSETS[k]["files"].items()]))
+        list(pool.map(get, files))
