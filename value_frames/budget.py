@@ -21,17 +21,26 @@ def optimum(gains, budget):
     if type(budget) is not int or budget < 0 or not gains or any(not row for row in gains):
         raise ValueError("Expected a nonnegative budget and nonempty per-head lists")
     # Cost is the exact number of directions used on heads considered so far.
-    states = {0: (0.0, ())}
+    scores = {0: 0.0}
+    choices = []
     for row in gains:
-        new = {}
-        for cost, (score, path) in states.items():
+        new, chosen = {}, {}
+        for cost, score in scores.items():
             for k, gain in enumerate(row[: budget - cost + 1]):
                 value = score + float(gain)
-                if cost + k not in new or value > new[cost + k][0]:
-                    new[cost + k] = (value, path + (k,))
-        states = new
-    best = max(states, key=lambda c: (states[c][0], -c))
-    return list(states[best][1])
+                if cost + k not in new or value > new[cost + k]:
+                    new[cost + k] = value
+                    chosen[cost + k] = k
+        choices.append(chosen)
+        scores = new
+    # Reconstruct once, without copying a length-h partial plan at every edge.
+    cost = max(scores, key=lambda c: (scores[c], -c))
+    plan = []
+    for chosen in reversed(choices):
+        k = chosen[cost]
+        plan.append(k)
+        cost -= k
+    return plan[::-1]
 
 
 @dataclass

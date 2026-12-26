@@ -1,0 +1,80 @@
+\subsection{Choosing ranks for a resident adapter}
+\label{app:menu}
+
+The cost of a direction depends on how often it is used.
+A direction added to one KV head appears once in the value
+projection and $g$ times in the output projection. If head $j$
+uses $k_j$ directions, put $K=\sum_j k_j$. The proof above gives
+the two ranks $r_V+K$ and $r_O+gK$ for the concatenated factors.
+A ceiling $R\ge\max(r_V,r_O)$ on the exported projections therefore
+allows
+\[
+ K\le B=\min\{R-r_V,\lfloor(R-r_O)/g\rfloor\}.
+\]
+For the 7B model, $r_V=r_O=16$ and $g=7$. A ceiling of 64 leaves
+six directions to split among four heads in each layer.
+
+These ranks can be necessary even after arbitrary refactorization
+of the folded weights. Fix the frames and assume the base value
+matrix has full column rank and the base output matrix full row
+rank, in row notation. Write $\Delta_V$ for the native value
+update. The folded difference is
+\[
+ W_{V,0}(P-I)+\Delta_V P .
+\]
+The first summand has rank $K$ when $k_j$ counts the actual
+residual rank. The second can be any rank-$r_V$ matrix since $P$
+is invertible. When the sum of ranks fits both matrix dimensions,
+choose its column and row spaces disjoint from those of the first
+term. The sum then has rank $K+r_V$. Rank loss requires all
+minors of that order to vanish, so the bound is attained for
+generic updates with the frames fixed. The same argument applied
+to $(Q-I)W_{O,0}+Q\Delta_O$ gives $gK+r_O$. A fitted frame can
+depend on the weights. The export rule needs only the upper bound.
+
+\lead{A finite optimization.}
+For a fixed head $j$ and rank $k$, let $t_{jk}\in[0,1]$ be the
+radial scale from the inverse safeguard. Apply it to the rank-$k$
+fit of Section~\ref{sec:fit} and refit the intercept. Put
+\[
+  b_j(k)=(2t_{jk}-t_{jk}^2)
+       \sum_{a=1}^k\sigma_a(C_j)^2 .
+\]
+Here $C_j$ is the whitened cross moment for that head and $b_j(0)=0$.
+
+\begin{prop}[Allocating directions]
+Among the candidates $0\le k\le k_{\max}$ computed this way, the
+greatest decrease of the summed regularized objective relative to
+an offset alone is $V_h(B)$, where $V_0(s)=0$ and
+\[
+ V_j(s)=\max_{0\le k\le\min(k_{\max},s)}
+            \{V_{j-1}(s-k)+b_j(k)\}.
+\]
+In the absence of clipping the optimum can also be found by taking
+the largest $\min(B,h k_{\max})$ squared singular values across
+the truncated head lists, breaking ties within a head in favor of
+earlier directions.
+\end{prop}
+
+\begin{proof}
+After removing the intercept the variable part of the residual
+on the whitened scale is $\|C_j-t_{jk}[C_j]_k\|_F^2$.
+Subtracting this from $\|C_j\|_F^2$ gives $b_j(k)$ by orthogonality.
+With $k$ directions assigned to the last head the remaining
+allocation has at most $s-k$ directions. Maximizing first over
+those heads and then over $k$ gives the recursion. Without clipping
+the successive gains are the ordered squared singular values.
+\end{proof}
+
+We use $k_{\max}=8$, so after fitting each head the search takes
+$O(hB k_{\max})$ time per layer. As a control, split
+$\min(B,8h)$ directions evenly, giving leftover directions to
+successive heads starting at the layer index modulo $h$. Either
+policy uses only the adapter and the base. We compare them on the
+same recorded answer positions as the other prefix interventions,
+with ceilings 32, 64 and 128. We compile and reload the
+selected maps for a ceiling of 64 and repeat the deployment check.
+A further test runs greedy generation at all three ceilings on the
+same common prompts, at the original batch sizes and output limits.
+It uses the explicit maps. The deployment check uses the exported
+factors.
